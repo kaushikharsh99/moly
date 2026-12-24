@@ -3,8 +3,11 @@ import {
   CODE_SIGN_TOOL_VAR,
   esignerConfig,
   esignerSetup,
+  quoteArgFileEntry,
+  signArgFileContent,
   signArgs,
-  signed
+  signed,
+  socketSigningConfig
 } from '../../scripts/windows-sign.mjs'
 
 const env = {
@@ -40,21 +43,43 @@ describe('esignerSetup', () => {
   })
 })
 
+describe('quoteArgFileEntry', () => {
+  it('escapes backslashes and double quotes for Picocli @argfiles', () => {
+    expect(quoteArgFileEntry('-password=a\\"b c')).toBe('"-password=a\\\\\\"b c"')
+  })
+
+  it.each(['line\none', 'line\rtwo', 'nul\0byte'])('rejects %j', (value) => {
+    expect(() => quoteArgFileEntry(value)).toThrow('newlines or NUL bytes')
+  })
+})
+
+describe('signArgFileContent', () => {
+  it('encodes all eSigner values and the target path for CodeSignTool', () => {
+    expect(signArgFileContent(esignerSetup(env), 'C:\\out\\Moly.exe')).toBe(
+      [
+        'sign',
+        '"-username=signer@example.com"',
+        '"-password= pass word "',
+        '"-credential_id=cred-1"',
+        '"-totp_secret=totp-secret"',
+        '"-input_file_path=C:\\\\out\\\\Moly.exe"',
+        '-override=true'
+      ].join('\n')
+    )
+  })
+})
+
 describe('signArgs', () => {
-  it('signs the file in place with the eSigner sign-in, one argument per value', () => {
-    expect(
-      signArgs('/tools/jar/code_sign_tool-1.3.2.jar', esignerSetup(env), 'C:\\out\\Moly.exe')
-    ).toEqual([
+  it('passes CodeSignTool arguments via an @argfile with no credentials in argv', () => {
+    const args = signArgs('/tools/jar/code_sign_tool-1.3.2.jar', '/tmp/moly-sign/sign.args')
+    expect(args).toEqual([
+      '-Dfile.encoding=UTF-8',
       '-jar',
       '/tools/jar/code_sign_tool-1.3.2.jar',
-      'sign',
-      '-username=signer@example.com',
-      '-password= pass word ',
-      '-credential_id=cred-1',
-      '-totp_secret=totp-secret',
-      '-input_file_path=C:\\out\\Moly.exe',
-      '-override=true'
+      '@/tmp/moly-sign/sign.args'
     ])
+    expect(args.join(' ')).not.toContain('signer@example.com')
+    expect(args.join(' ')).not.toContain('totp-secret')
   })
 })
 
@@ -73,11 +98,16 @@ describe('signed', () => {
   })
 })
 
-describe('esignerConfig', () => {
+describe('esignerConfig and socketSigningConfig', () => {
   it('forces signing with one SHA-256 signature per file', () => {
-    const config = esignerConfig(esignerSetup(env))
-    expect(config.forceCodeSigning).toBe(true)
-    expect(config.win?.signtoolOptions?.signingHashAlgorithms).toEqual(['sha256'])
-    expect(typeof config.win?.signtoolOptions?.sign).toBe('function')
+    const direct = esignerConfig(esignerSetup(env))
+    expect(direct.forceCodeSigning).toBe(true)
+    expect(direct.win?.signtoolOptions?.signingHashAlgorithms).toEqual(['sha256'])
+    expect(typeof direct.win?.signtoolOptions?.sign).toBe('function')
+
+    const socket = socketSigningConfig('/tmp/sign.sock')
+    expect(socket.forceCodeSigning).toBe(true)
+    expect(socket.win?.signtoolOptions?.signingHashAlgorithms).toEqual(['sha256'])
+    expect(typeof socket.win?.signtoolOptions?.sign).toBe('function')
   })
 })

@@ -4,10 +4,11 @@ name: Release
 # writes the version files installed copies update from, and opens a draft release with all of them.
 # The signing secrets live only in the `release` environment, which takes only v* tags and whose
 # reviewer approves each run, a re-run of failed jobs included. The Mac app is built without secrets
-# and signed in a separate job that runs no npm install and no build; the Windows installer is still
-# signed while electron-builder makes it, since its uninstaller is signed and packed inside it in
-# the same step. A dry-run tag, v<version>-dry.<n>, goes through the same builds, signing and checks
-# and opens no release.
+# and signed in a separate job that runs no npm install and no build. The Windows build runs as an
+# unprivileged user (`molybuild`) with no sudo and no eSigner secrets; a runner-owned broker holds
+# those credentials in memory and signs PE files over a Unix socket using a 0600 Picocli argfile.
+# A dry-run tag, v<version>-dry.<n>, goes through the same builds, signing and checks and opens no
+# release.
 on:
   push:
     tags: ['v*']
@@ -181,6 +182,10 @@ jobs:
     environment: release
     timeout-minutes: 60
     env:
+      BUILD_USER: molybuild
+      BUILD_ID: '4321'
+      BUILD_ROOT: /private/var/molybuild
+      SIGN_SOCK_DIR: /private/var/molysign
       NODE_OPTIONS: --max-old-space-size=4096
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -193,10 +198,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - run: npm ci
-      - run: npm run build
-      - name: Check the build is marked as a release
-        run: node scripts/check-release-build.mjs out/main/build.json
+
+      - name: Note the Node and Java that will run the signing broker
+        id: tools
+        run: |
+          node="$(command -v node)"
+          java="$(command -v java)"
+          echo "node_path=$node" >> "$GITHUB_OUTPUT"
+          echo "node_sha256=$(/usr/bin/shasum -a 256 "$node" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+          echo "java_path=$java" >> "$GITHUB_OUTPUT"
+          echo "java_sha256=$(/usr/bin/shasum -a 256 "$java" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
 
       - name: Download SSL.com CodeSignTool
         env:
@@ -206,20 +217,171 @@ jobs:
           curl -fsSL -o "$RUNNER_TEMP/codesigntool.zip" "$CODESIGNTOOL_URL"
           echo "$CODESIGNTOOL_SHA256  $RUNNER_TEMP/codesigntool.zip" | shasum -a 256 -c -
           unzip -q "$RUNNER_TEMP/codesigntool.zip" -x '__MACOSX/*' -d "$RUNNER_TEMP/codesigntool"
-          echo "CODE_SIGN_TOOL_PATH=$RUNNER_TEMP/codesigntool" >> "$GITHUB_ENV"
+          rm -f "$RUNNER_TEMP/codesigntool.zip"
 
-      - name: Package and sign the Windows installer
+      - name: Make a build user without sudo and give it a copy of the checkout and of Node
         env:
+          NODE_PATH_USED: ${{ steps.tools.outputs.node_path }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          dscl . -list /Users UniqueID | awk '{print $2}' | grep -qx "$BUILD_ID" && fail "User ID $BUILD_ID is taken."
+          dscl . -list /Groups PrimaryGroupID | awk '{print $2}' | grep -qx "$BUILD_ID" && fail "Group ID $BUILD_ID is taken."
+          sudo dscl . -create "/Groups/$BUILD_USER" PrimaryGroupID "$BUILD_ID"
+          sudo dscl . -create "/Users/$BUILD_USER" UniqueID "$BUILD_ID"
+          sudo dscl . -create "/Users/$BUILD_USER" PrimaryGroupID "$BUILD_ID"
+          sudo dscl . -create "/Users/$BUILD_USER" UserShell /usr/bin/false
+          sudo dscl . -create "/Users/$BUILD_USER" NFSHomeDirectory /var/empty
+          sudo mkdir -m 700 "$BUILD_ROOT"
+          sudo ditto "$GITHUB_WORKSPACE" "$BUILD_ROOT/src"
+          sudo ditto "$(dirname "$(dirname "$NODE_PATH_USED")")" "$BUILD_ROOT/node"
+          sudo mkdir "$BUILD_ROOT/home" "$BUILD_ROOT/tmp"
+          sudo chown -R "$BUILD_USER:$BUILD_USER" "$BUILD_ROOT"
+
+      - name: Check the build user cannot reach the signing side
+        env:
+          NODE_PATH_USED: ${{ steps.tools.outputs.node_path }}
+          JAVA_PATH_USED: ${{ steps.tools.outputs.java_path }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          as_builder() { sudo -u "$BUILD_USER" "$@"; }
+          as_builder /usr/bin/sudo -n /usr/bin/true 2> /dev/null && fail "The build user can use sudo."
+          node_dir="$(dirname "$NODE_PATH_USED")"
+          java_dir="$(dirname "$JAVA_PATH_USED")"
+          for path in "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE/scripts" \
+            "$GITHUB_WORKSPACE/scripts/windows-sign.mjs" \
+            "$GITHUB_WORKSPACE/scripts/windows-sign-broker.mjs" \
+            "$(dirname "$RUNNER_TEMP")" "$RUNNER_TEMP" "$RUNNER_TEMP/codesigntool" \
+            "$(dirname "$GITHUB_ENV")" "$GITHUB_ENV" "$GITHUB_PATH" "$GITHUB_OUTPUT" \
+            "$NODE_PATH_USED" "$node_dir" "$JAVA_PATH_USED" "$java_dir" "$RUNNER_TOOL_CACHE" "$HOME"; do
+            as_builder /bin/test -w "$path" && fail "The build user can write $path."
+          done
+          open_to_all="$(find "$GITHUB_WORKSPACE" "$(dirname "$node_dir")" "$(dirname "$java_dir")" "$RUNNER_TEMP/codesigntool" ! -type l -perm -0002 -print -quit)"
+          [ -z "$open_to_all" ] || fail "$open_to_all is writable by every user."
+          echo "The build user has no sudo and cannot write the checkout, CodeSignTool, runner folders, Node or Java."
+
+      - name: Install and build as the build user
+        working-directory: /
+        run: |
+          sudo -u "$BUILD_USER" /usr/bin/env -i \
+            HOME="$BUILD_ROOT/home" \
+            TMPDIR="$BUILD_ROOT/tmp" \
+            PATH="$BUILD_ROOT/node/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
+            NODE_OPTIONS="$NODE_OPTIONS" CI=true MOLY_RELEASE_BUILD=1 \
+            /bin/sh -c "cd '$BUILD_ROOT/src' && npm ci && npm run build && node scripts/check-release-build.mjs out/main/build.json"
+
+      - name: Package and sign the Windows installer via the signing broker
+        working-directory: /
+        env:
+          NODE_PATH_USED: ${{ steps.tools.outputs.node_path }}
+          NODE_SHA256: ${{ steps.tools.outputs.node_sha256 }}
+          JAVA_PATH_USED: ${{ steps.tools.outputs.java_path }}
+          JAVA_SHA256: ${{ steps.tools.outputs.java_sha256 }}
           ES_USERNAME: ${{ secrets.ES_USERNAME }}
           ES_PASSWORD: ${{ secrets.ES_PASSWORD }}
           ES_CREDENTIAL_ID: ${{ secrets.ES_CREDENTIAL_ID }}
           ES_TOTP_SECRET: ${{ secrets.ES_TOTP_SECRET }}
-        run: node scripts/package-win.mjs --sign
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          [ -z "$(/usr/bin/git -C "$GITHUB_WORKSPACE" status --porcelain --untracked-files=all)" ] || fail "The checkout changed."
+          echo "$NODE_SHA256  $NODE_PATH_USED" | /usr/bin/shasum -a 256 -c - > /dev/null || fail "Node changed."
+          echo "$JAVA_SHA256  $JAVA_PATH_USED" | /usr/bin/shasum -a 256 -c - > /dev/null || fail "Java changed."
+
+          broker_tmp="$RUNNER_TEMP/broker-tmp"
+          ready_log="$broker_tmp/ready.log"
+          socket_path="$SIGN_SOCK_DIR/sign.sock"
+          broker_pid=""
+          cleanup() {
+            if [ -n "$broker_pid" ]; then
+              kill -TERM "$broker_pid" 2> /dev/null || true
+              for _ in 1 2 3 4 5; do
+                kill -0 "$broker_pid" 2> /dev/null || break
+                sleep 1
+              done
+              kill -KILL "$broker_pid" 2> /dev/null || true
+              wait "$broker_pid" 2> /dev/null || true
+            fi
+            sudo rm -rf "$SIGN_SOCK_DIR" "$broker_tmp"
+          }
+          trap cleanup EXIT
+
+          mkdir -m 700 "$broker_tmp"
+          sudo mkdir -m 700 "$SIGN_SOCK_DIR"
+          sudo chown "$(id -u):$(id -g)" "$SIGN_SOCK_DIR"
+
+          /usr/bin/env -i \
+            HOME="$HOME" \
+            TMPDIR="$broker_tmp" \
+            PATH="$(dirname "$JAVA_PATH_USED"):/usr/bin:/bin:/usr/sbin:/sbin" \
+            CODE_SIGN_TOOL_PATH="$RUNNER_TEMP/codesigntool" \
+            ES_USERNAME="$ES_USERNAME" \
+            ES_PASSWORD="$ES_PASSWORD" \
+            ES_CREDENTIAL_ID="$ES_CREDENTIAL_ID" \
+            ES_TOTP_SECRET="$ES_TOTP_SECRET" \
+            "$NODE_PATH_USED" "$GITHUB_WORKSPACE/scripts/windows-sign-broker.mjs" --socket "$socket_path" > "$ready_log" &
+          broker_pid=$!
+
+          for _ in $(seq 1 20); do
+            kill -0 "$broker_pid" 2> /dev/null || fail "The signing broker exited early."
+            if [ -S "$socket_path" ] && /usr/bin/grep -qx ready "$ready_log"; then
+              break
+            fi
+            sleep 0.5
+          done
+          [ -S "$socket_path" ] || fail "The signing broker did not create its socket."
+
+          sudo chown "$(id -u):$BUILD_ID" "$socket_path"
+          sudo chmod 0660 "$socket_path"
+          sudo chown "$(id -u):$BUILD_ID" "$SIGN_SOCK_DIR"
+          sudo chmod 0710 "$SIGN_SOCK_DIR"
+          sudo -u "$BUILD_USER" /bin/test -w "$SIGN_SOCK_DIR" && fail "The build user can write $SIGN_SOCK_DIR."
+          sudo -u "$BUILD_USER" /bin/test -r "$SIGN_SOCK_DIR" && fail "The build user can list $SIGN_SOCK_DIR."
+
+          sudo -u "$BUILD_USER" /usr/bin/env -i \
+            HOME="$BUILD_ROOT/home" \
+            TMPDIR="$BUILD_ROOT/tmp" \
+            PATH="$BUILD_ROOT/node/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
+            NODE_OPTIONS="$NODE_OPTIONS" CI=true MOLY_RELEASE_BUILD=1 \
+            /bin/sh -c "cd '$BUILD_ROOT/src' && node scripts/package-win.mjs --sign-socket '$socket_path'"
+
+      - name: Stop the build user and take the installer
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          sudo launchctl bootout "user/$BUILD_ID" 2> /dev/null || true
+          sudo crontab -u "$BUILD_USER" -r 2> /dev/null || true
+          for _ in 1 2 3 4 5; do
+            sudo pkill -STOP -U "$BUILD_ID" || true
+            sudo pkill -KILL -U "$BUILD_ID" || true
+            pgrep -U "$BUILD_ID" > /dev/null || break
+            sleep 1
+          done
+          pgrep -U "$BUILD_ID" > /dev/null && fail "A process of the build user is still running."
+
+          name="$(sudo -u "$BUILD_USER" /bin/sh -c 'set -e; [ -d "$1" ] && [ ! -L "$1" ] && [ -d "$2" ] && [ ! -L "$2" ]; set -- "$2"/Moly-Setup-*.exe; [ "$#" -eq 1 ] && [ -f "$1" ] && [ ! -L "$1" ]; printf "%s" "${1##*/}"' _ "$BUILD_ROOT/src" "$BUILD_ROOT/src/dist")"
+          [[ "$name" =~ ^Moly-Setup-[A-Za-z0-9._-]+\.exe$ ]] || fail "Unexpected installer name: $name"
+          mkdir -m 700 "$RUNNER_TEMP/installer"
+          dest="$RUNNER_TEMP/installer/$name"
+          sudo -u "$BUILD_USER" /bin/cat "$BUILD_ROOT/src/dist/$name" | head -c 536870913 > "$dest"
+          size="$(wc -c < "$dest" | tr -d ' ')"
+          [ "$size" -gt 0 ] && [ "$size" -le 536870912 ] || fail "Installer size out of bounds: $size"
+
+          sudo rm -rf "$BUILD_ROOT"
+          sudo dscl . -delete "/Users/$BUILD_USER"
+          sudo dscl . -delete "/Groups/$BUILD_USER"
+
+      - name: Remove the build user and signing temp files
+        if: always()
+        run: |
+          sudo pkill -KILL -U "$BUILD_ID" 2> /dev/null || true
+          sudo rm -rf "$BUILD_ROOT" "$SIGN_SOCK_DIR" "$RUNNER_TEMP/broker-tmp" "$RUNNER_TEMP/codesigntool" "$RUNNER_TEMP/codesigntool.zip"
+          sudo dscl . -delete "/Users/$BUILD_USER" 2> /dev/null || true
+          sudo dscl . -delete "/Groups/$BUILD_USER" 2> /dev/null || true
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows
-          path: dist/Moly-Setup-*.exe
+          path: ${{ runner.temp }}/installer/Moly-Setup-*.exe
           if-no-files-found: error
           retention-days: 7
 

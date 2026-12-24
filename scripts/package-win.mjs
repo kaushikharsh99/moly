@@ -14,14 +14,26 @@ import {
   fuseState,
   isMachO
 } from './windows-bundle.mjs'
-import { esignerConfig, esignerSetup } from './windows-sign.mjs'
+import { esignerConfig, esignerSetup, socketSigningConfig } from './windows-sign.mjs'
 
 const CHECKSUMS = join('dist', 'SHA256SUMS')
 const BUILD_IDENTITY = join('dist', 'build.json')
 
-const signing = process.argv.includes('--sign')
-  ? await step('check the eSigner setup', async () => esignerSetup(process.env))
-  : null
+const signingConfig = await step('check the signing setup', async () => {
+  const args = process.argv.slice(2)
+  const useDirect = args.includes('--sign')
+  const socketIndex = args.indexOf('--sign-socket')
+  const useSocket = socketIndex !== -1
+  if (useDirect && useSocket) throw new Error('use either --sign or --sign-socket, not both.')
+  if (useSocket) {
+    const socketPath = args[socketIndex + 1]
+    if (!socketPath || socketPath.trim() === '')
+      throw new Error('--sign-socket requires a socket path.')
+    return socketSigningConfig(socketPath)
+  }
+  if (useDirect) return esignerConfig(esignerSetup(process.env))
+  return undefined
+})
 
 const installer = await step('package the Windows installer', async () => {
   // No arch or target here: both come from build.win in package.json, which the signing config
@@ -29,7 +41,7 @@ const installer = await step('package the Windows installer', async () => {
   const artifacts = await build({
     targets: Platform.WINDOWS.createTarget(),
     publish: 'never',
-    config: signing ? esignerConfig(signing) : undefined
+    config: signingConfig
   })
   const exe = artifacts.find((path) => path.endsWith('.exe'))
   if (!exe) throw new Error(`electron-builder made no .exe, only: ${artifacts.join(', ')}`)
