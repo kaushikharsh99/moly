@@ -168,6 +168,22 @@ describe('startSigningBroker and signOverSocket', () => {
         error: 'request size must be between 1 and 2048 bytes.'
       })
 
+      const bigOverMaxSocket = join(dir, 'big-max.sock')
+      const bigOverMaxBroker = await startSigningBroker({
+        socketPath: bigOverMaxSocket,
+        setup,
+        maxBytes: 256 * 1024
+      })
+      try {
+        const bigOverMax = await sendRaw(bigOverMaxSocket, Buffer.alloc(300 * 1024, 0x43))
+        expect(JSON.parse(bigOverMax)).toEqual({
+          ok: false,
+          error: `request size must be between 1 and ${256 * 1024} bytes.`
+        })
+      } finally {
+        await bigOverMaxBroker.close()
+      }
+
       const empty = await sendRaw(socketPath, Buffer.alloc(0))
       expect(JSON.parse(empty)).toEqual({ ok: false, error: 'request is empty.' })
 

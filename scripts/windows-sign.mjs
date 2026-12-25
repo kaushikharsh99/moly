@@ -157,7 +157,7 @@ export async function signWithEsigner(file, setup) {
  * @param {boolean} end
  * @returns {() => void}
  */
-export function pipeFileToSocket(socket, file, end) {
+function pipeFileToSocket(socket, file, end) {
   const stream = createReadStream(file)
   let stopped = false
   const stop = () => {

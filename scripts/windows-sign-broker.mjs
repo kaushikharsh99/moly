@@ -167,10 +167,14 @@ function receiveToFile(socket, target, maxBytes, idleTimeoutMs) {
         if (!tooLarge) {
           tooLarge = true
           fileStream.destroy()
+          if (!socket.destroyed) socket.resume()
         }
         return
       }
-      if (writeError) return
+      if (writeError) {
+        if (!socket.destroyed) socket.resume()
+        return
+      }
       if (!fileStream.write(chunk)) {
         socket.pause()
         const onDrain = () => {

@@ -350,7 +350,8 @@ jobs:
             fi
             sleep 0.5
           done
-          [ -S "$socket_path" ] || fail "The signing broker did not create its socket."
+          kill -0 "$broker_pid" 2> /dev/null && [ -S "$socket_path" ] && /usr/bin/grep -qx ready "$ready_log" \
+            || fail "The signing broker did not become ready."
           unset ES_USERNAME ES_PASSWORD ES_CREDENTIAL_ID ES_TOTP_SECRET
 
           sudo chown "$(id -u):$BUILD_ID" "$socket_path"
@@ -380,6 +381,7 @@ jobs:
             sleep 1
           done
           pgrep -U "$BUILD_ID" > /dev/null && fail "A process of the build user is still running."
+          pgrep -u "$BUILD_ID" > /dev/null && fail "A process runs as the build user."
 
           name="$(sudo -u "$BUILD_USER" /bin/sh -c 'set -e; [ -d "$1" ] && [ ! -L "$1" ] && [ -d "$2" ] && [ ! -L "$2" ]; set -- "$2"/Moly-Setup-*.exe; [ "$#" -eq 1 ] && [ -f "$1" ] && [ ! -L "$1" ]; printf "%s" "${1##*/}"' _ "$BUILD_ROOT/src" "$BUILD_ROOT/src/dist")"
           [[ "$name" =~ ^Moly-Setup-[A-Za-z0-9._-]+\.exe$ ]] || fail "Unexpected installer name: $name"
