@@ -231,3 +231,19 @@ test('no sidebar scroll area scrolls sideways, with long names, at the default a
     await close(launched)
   }
 })
+
+test('sidebar rows keep apart, also a session under its worktree', async () => {
+  const launched = await launch(seedLongNames)
+  try {
+    await openSpace(launched.page, SPACE)
+    const rows = sidebarOf(launched.page).locator('.side-row')
+    await expect(rows.filter({ hasText: SESSION })).toHaveCount(2)
+    const gaps = await rows.evaluateAll((elements) => {
+      const boxes = elements.map((element) => element.getBoundingClientRect())
+      return boxes.slice(1).map((box, index) => box.top - boxes[index].bottom)
+    })
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(2)
+  } finally {
+    await close(launched)
+  }
+})

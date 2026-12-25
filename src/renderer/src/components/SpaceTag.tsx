@@ -12,7 +12,7 @@ export function SpaceTag({
   const count = useMoly((store) => store.state?.spaces.length ?? 0)
   if (!always && count < 2) return null
   return (
-    <span className="inline-flex max-w-[120px] shrink-0 items-center gap-1.5 text-xs text-muted">
+    <span className="inline-flex max-w-[120px] shrink-0 items-center gap-1.5 text-xs text-muted [&>.space-glyph]:size-3.5">
       <SpaceMark space={space} />
       <span className="truncate" title={space.name}>
         {space.name}

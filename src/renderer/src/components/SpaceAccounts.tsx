@@ -1,12 +1,12 @@
-import { useEffect, useRef, type KeyboardEvent } from 'react'
+import { useEffect, useRef } from 'react'
 import { Plus, X } from 'lucide-react'
 import { remainingPct } from '../../../shared/start-accounts'
 import type { AppState, Space, SpaceIdentity } from '../../../shared/types'
 import { agentName } from '../format'
 import { usePopover, useNow } from '../hooks'
 import { snapshotOf } from '../limits'
+import { menuItems } from '../menu-keys'
 import { singleAccountOptions, type SingleAccountKey } from '../single-accounts'
-import { moveActive } from '../skill-menu'
 import { useSpaceIdentitySave } from '../space-identity-save'
 import { accountLoginBusy, openSettings, startAccountLogin, useMoly } from '../store'
 import { t, type StringKey } from '../strings/t'
@@ -166,10 +166,9 @@ function AddAccount({
   onAdd: (accountId: string) => void
 }): React.JSX.Element {
   const { open, setOpen, ref } = usePopover<HTMLDivElement>()
-  const menuRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (open) menuItems(menuRef.current)[0]?.focus()
-  }, [open])
+    if (open) menuItems(ref.current)[0]?.focus()
+  }, [open, ref])
   const loginBusy = useMoly((store) => accountLoginBusy(store.accountLogin))
   const menuLabel = t('spaceAccounts.addTo', { agent: agentName(agent) })
   return (
@@ -187,10 +186,8 @@ function AddAccount({
       </button>
       {open && (
         <div
-          ref={menuRef}
           role="menu"
           aria-label={menuLabel}
-          onKeyDown={moveFocus}
           className="pop top-full left-0 mt-1 w-[260px] max-w-[calc(100vw-16px)]"
         >
           {others.map((account) => (
@@ -228,16 +225,4 @@ function AddAccount({
       )}
     </div>
   )
-}
-
-function menuItems(menu: HTMLElement | null): HTMLButtonElement[] {
-  return [...(menu?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:enabled') ?? [])]
-}
-
-function moveFocus(event: KeyboardEvent<HTMLDivElement>): void {
-  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
-  event.preventDefault()
-  const items = menuItems(event.currentTarget)
-  const index = items.findIndex((item) => item === document.activeElement)
-  items[moveActive(index, event.key, items.length)]?.focus()
 }

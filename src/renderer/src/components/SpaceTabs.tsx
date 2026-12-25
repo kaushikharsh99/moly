@@ -2,7 +2,7 @@ import { needsAttention, type spaceAttention } from '../board-model'
 import { placeLabel, shortcutTooltip } from '../shortcut-tooltip'
 import { spaceShortcut, type Shortcuts } from '../../../shared/shortcuts'
 import { useContext, useEffect, useRef } from 'react'
-import { LayoutGrid, Plus, Trash2 } from 'lucide-react'
+import { LayoutGrid, Pencil, Plus, Trash2 } from 'lucide-react'
 import type { Space } from '../../../shared/types'
 import { usePopover } from '../hooks'
 import { SidebarDragContext } from '../sidebar-drag'
@@ -73,6 +73,13 @@ export function SpaceTabs({
               title={shortcutTooltip(item.name, spaceShortcut(shortcuts, index))}
               aria-current={selected ? 'page' : undefined}
               onClick={() => selectSpace(item.id)}
+              onContextMenu={(event) => {
+                event.preventDefault()
+                selectSpace(item.id)
+                // The keys go to the menu, not to the chat box of the space it opened.
+                useMoly.setState({ composerFocusFor: null })
+                setOpen(true)
+              }}
             >
               <SpaceMark space={item} />
               {dragProps['data-drop'] === 'refused' && (
@@ -98,8 +105,8 @@ export function SpaceTabs({
         </button>
       </div>
       {space && !onBoard && (
-        <div ref={ref} className="relative mx-4 mt-2">
-          <h2 className="text-[15px] font-semibold">
+        <div ref={ref} className="group relative mx-4 mt-0.5 flex items-center gap-1">
+          <h2 className="min-w-0 flex-1 text-[15px] font-semibold">
             <button
               type="button"
               className="w-full truncate text-left"
@@ -115,6 +122,15 @@ export function SpaceTabs({
               {space.name}
             </button>
           </h2>
+          <button
+            type="button"
+            className="icon-btn sm opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
+            aria-label={t('space.edit')}
+            title={t('space.edit')}
+            onClick={() => onEdit(space)}
+          >
+            <Pencil />
+          </button>
           {open && (
             <div role="menu" className="pop top-full left-0" onClick={() => setOpen(false)}>
               <button

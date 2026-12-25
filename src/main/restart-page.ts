@@ -70,7 +70,7 @@ const WINDOWS_SCROLLBARS = 'scrollbar-width:thin;scrollbar-color:var(--scroll-th
 
 export function restartDocument(dark: boolean, title: string, platform: Platform): string {
   return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>${escape(title)}</title><style>
-:root{${dark ? DARK : LIGHT};--accent:#2f6bdc;--on-accent:#fff;color-scheme:${dark ? 'dark' : 'light'}}
+:root{${dark ? DARK : LIGHT};--accent:#4653e3;--on-accent:#fff;color-scheme:${dark ? 'dark' : 'light'}}
 html,body{height:100%;margin:0}body{display:flex;flex-direction:column;background:var(--bg);color:var(--fg);font:13px ${UI_FONT_STACK}}
 ol,ul{list-style:none;margin:0;padding:0}ol{flex:1;overflow:auto;padding:16px 20px${platform === 'windows' ? `;${WINDOWS_SCROLLBARS}` : ''}}li{display:flex;gap:8px;margin:8px 0;line-height:14px}li.pending,li.skipped{color:var(--muted)}
 ul{margin-top:6px;color:var(--muted)}ul li{margin:4px 0}

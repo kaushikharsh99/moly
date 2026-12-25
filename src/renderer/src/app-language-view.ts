@@ -5,15 +5,16 @@ import {
 } from '../../shared/app-language'
 import { localeLanguage } from '../../shared/summary-language'
 import type { Choice } from './choice'
+import { capitalized } from './format'
 import { t } from './strings/t'
 
-// A language by its own name, the same whatever Moly shows; Intl writes some in lowercase.
+// A language by its own name, the same whatever Moly shows.
 // Undefined for a code Intl does not know, such as POSIX.
 function ownName(language: string): string | undefined {
   const name = new Intl.DisplayNames([language], { type: 'language', fallback: 'none' }).of(
     language
   )
-  return name && name.charAt(0).toLocaleUpperCase(language) + name.slice(1)
+  return name && capitalized(name, language)
 }
 
 // Why System shows English, when Moly lacks the Mac's language.

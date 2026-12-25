@@ -10,13 +10,11 @@ import {
   type TriedRemedy
 } from '../../shared/orchestrator/stalls'
 import type { AppState } from '../../shared/types'
-import { plural, tEnglish, t } from '../../renderer/src/strings/t'
+import { listNames, plural, tEnglish, t } from '../../renderer/src/strings/t'
 import type { Orchestrators } from './orchestrators'
 import { findTask } from './views'
 
 const STALL_WATCH_EVERY_MS = 20 * 60_000
-
-const listFormat = new Intl.ListFormat('en', { type: 'conjunction' })
 
 type StuckTask = OrchestratorTask & { stop: TaskStop }
 
@@ -254,8 +252,8 @@ export class StallWatch {
         stalled: plural('orchestrator.queueStopped.stalled', queue.stalled.length)
       }),
       t('orchestrator.queueStopped.body', {
-        stalled: listFormat.format(queue.stalled),
-        waiting: listFormat.format(queue.waiting)
+        stalled: listNames(queue.stalled),
+        waiting: listNames(queue.waiting)
       })
     )
   }

@@ -265,7 +265,7 @@ it('with two targets the hand-off is a menu and choosing Grok transfers to Grok'
   const { container } = render(createElement(LimitCard, { session, space }))
   await click(button(container, t('limits.handoff')))
   const items = [...container.querySelectorAll('[role="menuitem"]')]
-  expect(items.map((item) => item.textContent)).toEqual(['CXCodex', 'GKGrok'])
+  expect(items.map((item) => item.textContent)).toEqual(['Codex', 'Grok'])
   await click(items[1] as HTMLButtonElement)
   expect(api.transferToVendor).toHaveBeenCalledWith('s', 'grok')
 })

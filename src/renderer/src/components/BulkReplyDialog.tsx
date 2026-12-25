@@ -76,10 +76,10 @@ export function BulkReplyDialog({
       }}
       closedby={busy ? 'none' : 'any'}
       aria-label={plural('board.bulk.replyTo', count)}
-      className="m-auto w-[520px] rounded-[10px] bg-bg text-[13px] whitespace-normal text-fg shadow-pop backdrop:bg-scrim"
+      className="m-auto w-[520px] rounded-[16px] bg-bg text-[13px] whitespace-normal text-fg shadow-pop backdrop:bg-scrim"
     >
       <div className="grid gap-3 p-4">
-        <h2 className="font-semibold">{plural('board.bulk.replyTo', count)}</h2>
+        <h2 className="text-[15px] font-semibold">{plural('board.bulk.replyTo', count)}</h2>
         {partial && (
           <p
             role="alert"
@@ -119,7 +119,7 @@ export function BulkReplyDialog({
           }}
         />
       </div>
-      <footer className="flex items-center gap-2 border-t border-line px-4 py-3">
+      <footer className="flex items-center gap-2 px-4 pt-1 pb-4">
         <span className="mr-auto text-xs text-muted">{t('board.bulk.sendKey')}</span>
         <button type="button" className="btn" disabled={busy} onClick={onClose}>
           {t('common.cancel')}

@@ -5,14 +5,14 @@ import type { ResolvedTheme } from '../shared/types'
 // The theme.css --bg values, so a resize never shows a band of another colour.
 export const WINDOW_BACKGROUND: Record<ResolvedTheme, string> = {
   light: '#ffffff',
-  dark: '#141414',
+  dark: '#12131f',
   aurora: '#101522',
   mono: '#000000'
 }
 // The theme.css --fg values.
 const WINDOW_TEXT: Record<ResolvedTheme, string> = {
-  light: '#171717',
-  dark: '#ededed',
+  light: '#14162b',
+  dark: '#ecedf7',
   aurora: '#f1f5ff',
   mono: '#f5f5f5'
 }
@@ -37,7 +37,7 @@ export function windowChrome(
 > {
   return platform === 'windows'
     ? { titleBarStyle: 'hidden', titleBarOverlay: captionColors(theme) }
-    : { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 12, y: 20 } }
+    : { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 12, y: 23 } }
 }
 
 /** A framed window on Windows shows the application menu as a menu bar; Moly's windows never do. */

@@ -105,7 +105,7 @@ export function McpImport({
         if (busy) event.preventDefault()
       }}
       aria-labelledby={`${targetId}-title`}
-      className="m-auto flex max-h-[min(760px,calc(100vh-40px))] w-[700px] max-w-[calc(100vw-40px)] flex-col overflow-hidden rounded-[10px] bg-bg text-[13px] whitespace-normal text-fg shadow-pop backdrop:bg-scrim [&:not([open])]:hidden"
+      className="m-auto flex max-h-[min(760px,calc(100vh-40px))] w-[700px] max-w-[calc(100vw-40px)] flex-col overflow-hidden rounded-[16px] bg-bg text-[13px] whitespace-normal text-fg shadow-pop backdrop:bg-scrim [&:not([open])]:hidden"
     >
       <header className="flex items-start gap-2.5 px-4 pt-3.5 pb-2.5">
         <div className="flex-1">

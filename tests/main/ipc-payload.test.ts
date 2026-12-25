@@ -392,6 +392,12 @@ it('validates preview controls, CSS bounds and persisted width', () => {
   for (const previewWidth of [0, 419, Infinity, '600']) {
     expect(() => parsePayload('updateSettings', [{ previewWidth }])).toThrow()
   }
+  for (const sidebarWidth of [220, 420]) {
+    expect(parsePayload('updateSettings', [{ sidebarWidth }])).toEqual([{ sidebarWidth }])
+  }
+  for (const sidebarWidth of [219, 421, NaN, null, '300']) {
+    expect(() => parsePayload('updateSettings', [{ sidebarWidth }])).toThrow()
+  }
 })
 
 it.each(['ask', 'accept-edits', 'approve-for-me', 'full'])(

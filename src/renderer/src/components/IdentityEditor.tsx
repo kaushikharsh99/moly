@@ -12,7 +12,7 @@ import { errorMessage } from '../format'
 import { singleAccountOptions } from '../single-accounts'
 import { t } from '../strings/t'
 import { Section } from './Section'
-import { VendorPlate } from './VendorPlate'
+import { AgentLogo } from './AgentLogo'
 
 function isSingleAccount(key: keyof SpaceIdentity): key is 'grokAccountId' | 'githubAccountId' {
   return key === 'grokAccountId' || key === 'githubAccountId'
@@ -121,7 +121,7 @@ export function IdentityEditor({
                                   key={id}
                                   className="flex min-h-9 items-center gap-2 border-b border-line last:border-b-0"
                                 >
-                                  <VendorPlate agent={vendor} />
+                                  <AgentLogo agent={vendor} title={null} decorative />
                                   <span className="font-medium">{name}</span>
                                   <span className="text-[11px] text-muted">
                                     {t(index === 0 ? 'identity.primary' : 'identity.alternate')}
@@ -185,7 +185,9 @@ export function IdentityEditor({
                       </div>
                     ) : isSingleAccount(key) ? (
                       <div className="flex items-center gap-2">
-                        {key === 'grokAccountId' && value && <VendorPlate agent="grok" />}
+                        {key === 'grokAccountId' && value && (
+                          <AgentLogo agent="grok" title={null} decorative />
+                        )}
                         <select
                           className="input w-auto justify-self-start"
                           aria-label={label}

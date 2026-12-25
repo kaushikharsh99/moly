@@ -362,7 +362,10 @@ export function PreviewPanel({
         </p>
       )}
       {preview.placement === 'window' ? (
-        <div className="grid flex-1 place-content-center gap-1.5 text-center">
+        <div className="grid flex-1 place-content-center justify-items-center gap-1.5 text-center">
+          <span className="empty-icon" aria-hidden="true">
+            <AppWindow />
+          </span>
           <p className="text-[13px] font-medium text-fg">{t('preview.detached')}</p>
           <button className="btn" onClick={() => act(window.moly.dockPreview(preview.sessionId))}>
             {t('preview.dock')}

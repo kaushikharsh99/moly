@@ -37,6 +37,7 @@ it('resolves the session owner, remembered space, then the first ordered space',
 it('tints sessions and scoped settings but keeps global surfaces neutral', () => {
   const { state, space } = setup()
   const view = {
+    emptySpaceId: null,
     selectedSessionId: 'idle',
     settingsView: null,
     settingsSpaceId: null,
@@ -44,6 +45,9 @@ it('tints sessions and scoped settings but keeps global surfaces neutral', () =>
   }
   expect(backdropColor(state, view)).toBe(space.color)
   expect(backdropColor(state, { ...view, selectedSessionId: null })).toBeNull()
+  expect(backdropColor(state, { ...view, selectedSessionId: null, emptySpaceId: space.id })).toBe(
+    space.color
+  )
   for (const settingsView of ['general', 'config', 'changelog', 'shortcuts'] as const) {
     expect(backdropColor(state, { ...view, settingsView })).toBeNull()
   }

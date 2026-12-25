@@ -1,3 +1,4 @@
+import { DEFAULT_SIDEBAR_WIDTH, validSidebarWidth } from '../shared/sidebar-width'
 import { dropRetiredIntegration, dropRetiredRoles } from './retired-integration'
 import { sessionDeletionDate } from '../shared/sessions'
 import { migrateAccountNames } from './accounts/names'
@@ -127,6 +128,7 @@ export function defaultState(): AppState {
       boardSelected: true,
       openedSessions: [],
       previewWidth: null,
+      sidebarWidth: DEFAULT_SIDEBAR_WIDTH,
       switching: { thresholdPct: 2, autoSwitchSameVendor: true, autoContinueAtReset: true },
       idleReaperMinutes: 15,
       tasksOnThisMac: 'auto',
@@ -310,6 +312,7 @@ export function normalizeState(raw: unknown): AppState {
   state.settings.shortcuts = normalizeShortcuts(state.settings.shortcuts, platform)
   Reflect.deleteProperty(state.settings, 'desktopMoly')
   state.settings.previewWidth ??= null
+  state.settings.sidebarWidth ??= DEFAULT_SIDEBAR_WIDTH
   state.settings.switching ??= defaultState().settings.switching
   Reflect.deleteProperty(state.settings, 'memoryGuardGb')
   Reflect.deleteProperty(state.settings, 'boardSpaceFilter')
@@ -1278,6 +1281,7 @@ export function validStateShape(value: unknown): value is Record<string, unknown
       settings['previewWidth'],
       (value) => value === null || (nonNegativeNumber(value) && value >= MIN_PREVIEW_WIDTH)
     ) &&
+    optional(settings['sidebarWidth'], validSidebarWidth) &&
     optional(settings['startWindowForNewAccounts'], (value) => typeof value === 'boolean') &&
     optional(settings['windowStartMigrated'], (value) => typeof value === 'boolean') &&
     optional(settings['chatTextSize'], validChatTextSize) &&

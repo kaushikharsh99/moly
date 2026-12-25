@@ -3,13 +3,12 @@
 // the code-signing certificate. Credentials travel via a 0600 Picocli @argfile instead of java
 // argv flags and are stripped from java's environment. CI runs packaging as an unprivileged user
 // and calls signOverSocket against windows-sign-broker.mjs so credentials never enter that user.
-import { createReadStream, createWriteStream } from 'node:fs'
-import { chmod, lstat, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
-import { createConnection } from 'node:net'
 import { randomBytes } from 'node:crypto'
+import { createReadStream, createWriteStream } from 'node:fs'
+import { chmod, lstat, mkdtemp, readdir, rename, rm, writeFile } from 'node:fs/promises'
+import { createConnection } from 'node:net'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
-import { readdir } from 'node:fs/promises'
 import { redact } from './mac-release-core.mjs'
 import { run } from './mac-steps.mjs'
 
@@ -17,7 +16,7 @@ import { run } from './mac-steps.mjs'
 export const CODE_SIGN_TOOL_VAR = 'CODE_SIGN_TOOL_PATH'
 export const ESIGNER_VARS = ['ES_USERNAME', 'ES_PASSWORD', 'ES_CREDENTIAL_ID', 'ES_TOTP_SECRET']
 export const MAX_SIGN_FILE_BYTES = 512 * 1024 * 1024
-export const MAX_HEADER_BYTES = 4096
+const MAX_RESPONSE_LINE_BYTES = 4096
 
 // CodeSignTool can print a failure and still exit with code 0.
 const FAILURE = /Error|Exception|Missing required option|Unmatched arguments/
@@ -151,216 +150,207 @@ export async function signWithEsigner(file, setup) {
 }
 
 /**
- * @param {object} header
- * @returns {Buffer}
- */
-export function encodeFrameHeader(header) {
-  const body = Buffer.from(JSON.stringify(header), 'utf8')
-  if (body.length === 0 || body.length > MAX_HEADER_BYTES)
-    throw new Error('signing frame header is out of bounds.')
-  const prefix = Buffer.allocUnsafe(4)
-  prefix.writeUInt32BE(body.length, 0)
-  return Buffer.concat([prefix, body])
-}
-
-/**
- * Buffers socket reads so leftover bytes after a length-prefixed header are not lost before
- * streaming the frame payload to disk.
- * @param {import('node:net').Socket} socket
- */
-export function createSocketReader(socket) {
-  /** @type {Buffer[]} */
-  const chunks = []
-  let buffered = 0
-  let ended = false
-  /** @type {Error | null} */
-  let failed = null
-  /** @type {(() => void) | null} */
-  let wake = null
-
-  const notify = () => {
-    const fn = wake
-    wake = null
-    if (fn) fn()
-  }
-
-  const HIGH_WATER_BYTES = 16 * 1024 * 1024
-  const LOW_WATER_BYTES = 4 * 1024 * 1024
-  let paused = false
-
-  /** @param {Buffer} chunk */
-  const onData = (chunk) => {
-    chunks.push(chunk)
-    buffered += chunk.length
-    if (!paused && buffered >= HIGH_WATER_BYTES) {
-      paused = true
-      socket.pause()
-    }
-    notify()
-  }
-  const maybeResume = () => {
-    if (paused && buffered <= LOW_WATER_BYTES) {
-      paused = false
-      socket.resume()
-    }
-  }
-  const onEnd = () => {
-    ended = true
-    notify()
-  }
-  /** @param {Error} error */
-  const onError = (error) => {
-    failed = error
-    notify()
-  }
-  const onClose = () => {
-    ended = true
-    notify()
-  }
-
-  socket.on('data', onData)
-  socket.on('end', onEnd)
-  socket.on('error', onError)
-  socket.on('close', onClose)
-
-  /** @returns {Promise<void>} */
-  const wait = () =>
-    new Promise((resolve) => {
-      wake = resolve
-    })
-
-  /** @param {number} count */
-  async function readExact(count) {
-    while (buffered < count) {
-      if (failed) throw failed
-      if (ended) throw new Error('signing socket closed before sending the full frame.')
-      await wait()
-    }
-    const out = Buffer.allocUnsafe(count)
-    let offset = 0
-    while (offset < count) {
-      const head = chunks[0]
-      if (!head) break
-      const take = Math.min(head.length, count - offset)
-      head.copy(out, offset, 0, take)
-      offset += take
-      buffered -= take
-      if (take === head.length) chunks.shift()
-      else chunks[0] = head.subarray(take)
-    }
-    maybeResume()
-    return out
-  }
-
-  /**
-   * @param {string} dest
-   * @param {number} expectedSize
-   * @param {{ rejectTrailing?: boolean }} [options]
-   */
-  async function readToFile(dest, expectedSize, { rejectTrailing = false } = {}) {
-    const stream = createWriteStream(dest, { mode: 0o600 })
-    /** @type {Error | null} */
-    let streamError = null
-    stream.on('error', (error) => {
-      streamError = error
-    })
-    let written = 0
-    try {
-      while (written < expectedSize) {
-        if (streamError) throw streamError
-        if (failed) throw failed
-        if (chunks.length === 0) {
-          if (ended) throw new Error('signing socket closed before sending the full payload.')
-          await wait()
-          continue
-        }
-        const head = chunks.shift()
-        if (!head) continue
-        buffered -= head.length
-        const remaining = expectedSize - written
-        const slice = head.length > remaining ? head.subarray(0, remaining) : head
-        if (head.length > remaining) {
-          const rest = head.subarray(remaining)
-          chunks.unshift(rest)
-          buffered += rest.length
-        }
-        maybeResume()
-        if (!stream.write(slice)) {
-          await new Promise((resolve, reject) => {
-            const onDrain = () => {
-              stream.off('error', onErr)
-              resolve(undefined)
-            }
-            /** @param {Error} error */
-            const onErr = (error) => {
-              stream.off('drain', onDrain)
-              reject(error)
-            }
-            stream.once('drain', onDrain)
-            stream.once('error', onErr)
-          })
-        }
-        written += slice.length
-      }
-      if (rejectTrailing && buffered > 0) throw new Error('unexpected trailing bytes in request.')
-      if (streamError) throw streamError
-      await new Promise((resolve, reject) => {
-        stream.once('finish', () => resolve(undefined))
-        stream.once('error', reject)
-        stream.end()
-      })
-    } catch (error) {
-      stream.destroy()
-      throw error
-    }
-  }
-
-  function dispose() {
-    socket.off('data', onData)
-    socket.off('end', onEnd)
-    socket.off('error', onError)
-    socket.off('close', onClose)
-  }
-
-  return { readExact, readToFile, dispose }
-}
-
-/**
- * @param {ReturnType<typeof createSocketReader>} reader
- * @returns {Promise<Record<string, unknown>>}
- */
-export async function readFrameHeader(reader) {
-  const length = (await reader.readExact(4)).readUInt32BE(0)
-  if (length === 0 || length > MAX_HEADER_BYTES)
-    throw new Error('signing frame header length is out of bounds.')
-  const parsed = JSON.parse((await reader.readExact(length)).toString('utf8'))
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
-    throw new Error('signing frame header must be a JSON object.')
-  return /** @type {Record<string, unknown>} */ (parsed)
-}
-
-/**
+ * Pipes `file` to `socket` and ends the write side so a half-open server can read to EOF.
+ * Stops reading immediately if the socket closes or errors.
  * @param {import('node:net').Socket} socket
  * @param {string} file
+ * @param {boolean} end
+ * @returns {() => void}
  */
-export async function writeFileToSocket(socket, file) {
-  await new Promise((resolve, reject) => {
-    const stream = createReadStream(file)
-    /** @param {Error} error */
-    const onSocketError = (error) => {
-      stream.destroy()
-      reject(error)
+export function pipeFileToSocket(socket, file, end) {
+  const stream = createReadStream(file)
+  let stopped = false
+  const stop = () => {
+    if (stopped) return
+    stopped = true
+    socket.off('close', stop)
+    socket.off('error', stop)
+    stream.destroy()
+  }
+  socket.once('close', stop)
+  socket.once('error', stop)
+  stream.once('error', (error) => {
+    stop()
+    if (!socket.destroyed) socket.destroy(error)
+  })
+  stream.once('end', () => {
+    socket.off('close', stop)
+    socket.off('error', stop)
+  })
+  stream.pipe(socket, { end })
+  return stop
+}
+
+/**
+ * Reads a newline-terminated JSON response line and streams any following bytes to `tempFile`
+ * until the broker closes its write side.
+ * @param {import('node:net').Socket} socket
+ * @param {string} tempFile
+ * @param {number} maxBytes
+ * @returns {Promise<{ ok: true } | { ok: false; error: string }>}
+ */
+function readBrokerResponse(socket, tempFile, maxBytes) {
+  return new Promise((resolve, reject) => {
+    /** @type {Buffer[]} */
+    let headerChunks = []
+    let headerBytes = 0
+    let headerDone = false
+    let expectedSize = 0
+    let written = 0
+    let settled = false
+    let ended = false
+    /** @type {import('node:fs').WriteStream | null} */
+    let fileStream = null
+    /** @type {Error | null} */
+    let writeError = null
+
+    /** @param {() => void} finish */
+    const settle = (finish) => {
+      if (settled) return
+      settled = true
+      cleanup()
+      finish()
     }
-    stream.on('error', (error) => {
-      socket.off('error', onSocketError)
-      reject(error)
-    })
-    socket.on('error', onSocketError)
-    stream.on('end', () => {
-      socket.off('error', onSocketError)
-      resolve(undefined)
-    })
-    stream.pipe(socket, { end: false })
+
+    const cleanup = () => {
+      socket.off('data', onData)
+      socket.off('end', onEnd)
+      socket.off('error', onError)
+      socket.off('close', onClose)
+    }
+
+    /** @param {Error} error */
+    const fail = (error) => {
+      if (fileStream) fileStream.destroy()
+      settle(() => reject(error))
+    }
+
+    /** @param {Buffer} chunk */
+    const writePayload = (chunk) => {
+      if (chunk.length === 0 || !fileStream || settled) return
+      written += chunk.length
+      if (written > expectedSize || written > maxBytes) {
+        fail(new Error('signing broker sent more bytes than declared.'))
+        return
+      }
+      if (!fileStream.write(chunk)) {
+        socket.pause()
+        const stream = fileStream
+        const onDrain = () => {
+          stream.off('error', onDrainError)
+          if (!settled && !socket.destroyed) socket.resume()
+        }
+        /** @param {Error} error */
+        const onDrainError = (error) => {
+          stream.off('drain', onDrain)
+          fail(error)
+        }
+        stream.once('drain', onDrain)
+        stream.once('error', onDrainError)
+      }
+    }
+
+    /** @param {Buffer} chunk */
+    const onData = (chunk) => {
+      if (settled) return
+      if (headerDone) {
+        writePayload(chunk)
+        return
+      }
+      const newline = chunk.indexOf(0x0a)
+      if (newline === -1) {
+        headerBytes += chunk.length
+        if (headerBytes > MAX_RESPONSE_LINE_BYTES) {
+          fail(new Error('signing broker response header is too large.'))
+          return
+        }
+        headerChunks.push(chunk)
+        return
+      }
+      const headPart = chunk.subarray(0, newline)
+      if (headerBytes + headPart.length > MAX_RESPONSE_LINE_BYTES) {
+        fail(new Error('signing broker response header is too large.'))
+        return
+      }
+      headerChunks.push(headPart)
+      headerDone = true
+      const rawLine = Buffer.concat(headerChunks).toString('utf8')
+      headerChunks = []
+      /** @type {unknown} */
+      let parsed
+      try {
+        parsed = JSON.parse(rawLine)
+      } catch {
+        fail(new Error('signing broker returned an invalid response.'))
+        return
+      }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        fail(new Error('signing broker returned an invalid response.'))
+        return
+      }
+      const response = /** @type {Record<string, unknown>} */ (parsed)
+      if (response.ok !== true) {
+        const reason = typeof response.error === 'string' ? response.error : 'request rejected'
+        settle(() => resolve({ ok: false, error: reason }))
+        return
+      }
+      const size = response.size
+      if (typeof size !== 'number' || !Number.isSafeInteger(size) || size <= 0 || size > maxBytes) {
+        fail(new Error('signing broker returned an invalid size.'))
+        return
+      }
+      expectedSize = size
+      fileStream = createWriteStream(tempFile, { mode: 0o600 })
+      fileStream.on('error', (error) => {
+        writeError = error
+      })
+      writePayload(chunk.subarray(newline + 1))
+    }
+
+    const onEnd = () => {
+      ended = true
+      if (settled) return
+      if (!headerDone) {
+        fail(new Error('signing socket closed before responding.'))
+        return
+      }
+      if (!fileStream) {
+        fail(new Error('signing broker did not send a file.'))
+        return
+      }
+      if (writeError) {
+        fail(writeError)
+        return
+      }
+      const stream = fileStream
+      stream.once('error', fail)
+      stream.once('finish', () => {
+        if (writeError) {
+          fail(writeError)
+          return
+        }
+        if (written !== expectedSize) {
+          fail(new Error('signing broker closed before sending the full file.'))
+          return
+        }
+        settle(() => resolve({ ok: true }))
+      })
+      stream.end()
+    }
+
+    /** @param {Error} error */
+    const onError = (error) => {
+      if (!ended) fail(error)
+    }
+
+    const onClose = () => {
+      if (!ended) fail(new Error('signing socket closed before responding.'))
+    }
+
+    socket.on('data', onData)
+    socket.once('end', onEnd)
+    socket.once('error', onError)
+    socket.once('close', onClose)
   })
 }
 
@@ -378,32 +368,13 @@ export async function signOverSocket(file, socketPath) {
     throw new Error(`${basename(file)} size (${info.size}) is out of bounds for signing.`)
 
   const socket = createConnection(socketPath)
-  const reader = createSocketReader(socket)
   const tempFile = join(dirname(file), `.moly-signed-${randomBytes(8).toString('hex')}`)
+  const responsePromise = readBrokerResponse(socket, tempFile, MAX_SIGN_FILE_BYTES)
+  const stopUpload = pipeFileToSocket(socket, file, true)
   try {
-    await new Promise((resolve, reject) => {
-      socket.once('connect', () => {
-        socket.off('error', reject)
-        resolve(undefined)
-      })
-      socket.once('error', reject)
-    })
-    socket.write(encodeFrameHeader({ name: basename(file), size: info.size }))
-    await writeFileToSocket(socket, file)
-    const response = await readFrameHeader(reader)
-    if (response.ok !== true) {
-      const reason = typeof response.error === 'string' ? response.error : 'request rejected'
-      throw new Error(`signing broker did not sign ${basename(file)}: ${reason}`)
-    }
-    const size = response.size
-    if (
-      typeof size !== 'number' ||
-      !Number.isSafeInteger(size) ||
-      size <= 0 ||
-      size > MAX_SIGN_FILE_BYTES
-    )
-      throw new Error(`signing broker returned an invalid size for ${basename(file)}.`)
-    await reader.readToFile(tempFile, size)
+    const response = await responsePromise
+    if (!response.ok)
+      throw new Error(`signing broker did not sign ${basename(file)}: ${response.error}`)
     await chmod(tempFile, info.mode & 0o777)
     await rename(tempFile, file)
     console.log(`Signed ${basename(file)}`)
@@ -411,8 +382,8 @@ export async function signOverSocket(file, socketPath) {
     await rm(tempFile, { force: true })
     throw error
   } finally {
-    reader.dispose()
-    socket.end()
+    stopUpload()
+    socket.destroy()
   }
 }
 

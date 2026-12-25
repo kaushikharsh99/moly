@@ -231,13 +231,15 @@ interface RoomAccount {
   percent: number | undefined
 }
 
+// `workingIds`: the accounts with room that the space's sessions use, else `inUse` alone.
 export type AgentReserve = { vendor: AgentKind } & (
   | {
       state: 'room'
       inUse: RoomAccount
+      workingIds: string[]
       resting: { label: string; until: string | null }[]
     }
-  | { state: 'low'; inUse: RoomAccount; lastRoom: boolean }
+  | { state: 'low'; inUse: RoomAccount; workingIds: string[]; lastRoom: boolean }
   | { state: 'blocked'; freesAt: string | null }
 )
 
@@ -333,15 +335,16 @@ export function agentReserves(
       const freesAt = earliest(live.map(({ id, snapshot }) => freedAt(id, snapshot, frozen, now)))
       return [{ vendor, state: 'blocked', freesAt }]
     }
+    const workingIds = rooms.map(({ id }) => id).filter((id) => id === inUse.id || inUseIds.has(id))
     // A lone account is not "the last one left"; only the 80% rule warns about it.
     const lastRoom = rooms.length === 1 && own.length > 1
     if (lastRoom || rooms.every(({ percent }) => (percent ?? 0) >= LOW_PERCENT))
-      return [{ vendor, state: 'low', inUse, lastRoom }]
+      return [{ vendor, state: 'low', inUse, workingIds, lastRoom }]
     const resting = reached.map(({ label, snapshot }) => ({
       label,
       until: accountLimitReset(snapshot, now)
     }))
-    return [{ vendor, state: 'room', inUse, resting }]
+    return [{ vendor, state: 'room', inUse, workingIds, resting }]
   })
 }
 
@@ -579,4 +582,25 @@ export function windowPace(
   if (!resetsAt) return null
   const duration = (window === 'fiveHour' ? 5 : 7 * 24) * 3_600_000
   return Math.max(0, Math.min(100, (1 - (Date.parse(resetsAt) - now.getTime()) / duration) * 100))
+}
+
+// The highest used share among the accounts the agents work on now; an agent with no room left counts
+// by its fullest account.
+export function busiestPercent(
+  accounts: BoardAccount[],
+  reserves: AgentReserve[],
+  now: Date
+): number | undefined {
+  const shares = reserves.flatMap((reserve) =>
+    accounts
+      .filter(({ id, vendor }) =>
+        reserve.state === 'blocked' ? vendor === reserve.vendor : reserve.workingIds.includes(id)
+      )
+      .map((account) => {
+        const { fiveHour, weekly } = limitsRow(account, now)
+        return tightestPercent(account.vendor, fiveHour, weekly)
+      })
+      .filter((percent) => percent !== undefined)
+  )
+  return shares.length ? Math.max(...shares) : undefined
 }

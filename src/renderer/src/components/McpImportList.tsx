@@ -1,3 +1,5 @@
+import type { AgentKind } from '../../../shared/types'
+import { AgentLogo } from './AgentLogo'
 import {
   CircleEqual,
   CirclePlus,
@@ -27,10 +29,10 @@ const STATUS: Record<McpImportRow['status'], { Icon: LucideIcon; tone: string }>
   refused: { Icon: SquareX, tone: 'text-st-error' }
 }
 
-const PLATE: Record<McpImportGroup['source'], string> = {
-  'claude-user': 'CL',
-  'mcp-json': 'CL',
-  codex: 'CX'
+const SOURCE_AGENT: Record<McpImportGroup['source'], AgentKind> = {
+  'claude-user': 'claude',
+  'mcp-json': 'claude',
+  codex: 'codex'
 }
 
 export function Note({ Icon, text }: { Icon: LucideIcon; text: string }): React.JSX.Element {
@@ -147,12 +149,7 @@ export function ImportGroup({
   return (
     <section aria-labelledby={headingId}>
       <h3 className="sticky top-0 z-[1] flex h-[34px] items-center gap-2 border-b border-line bg-bg px-4 text-xs font-normal">
-        <span
-          aria-hidden="true"
-          className="inline-grid h-3.5 w-[18px] shrink-0 place-items-center rounded-[3px] bg-fill-2 text-[8px] font-semibold text-fg-2"
-        >
-          {PLATE[group.source]}
-        </span>
+        <AgentLogo agent={SOURCE_AGENT[group.source]} title={null} decorative />
         <span id={headingId} className="num min-w-0 truncate font-semibold">
           {group.file}
         </span>

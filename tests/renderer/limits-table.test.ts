@@ -86,7 +86,7 @@ it('shows each account with both windows, its reset and the spaces that use it',
     'Spaces'
   ])
   expect(cells(container, 'claude')).toEqual([
-    'claude account',
+    'claude accountClaude',
     '20%',
     '10%',
     'resets in 1h',
@@ -113,7 +113,7 @@ it('shows a sub-row per model under its account, marking a used-up model by shap
   expect(opus.textContent).toContain('Full')
   expect(opus.textContent).toContain('100%')
   expect(opus.querySelector('svg[aria-hidden]')).not.toBeNull()
-  expect(models[1].textContent).toContain('Room')
+  expect(models[1].querySelector('svg')).toBeNull()
   expect(container.querySelector('tr[data-limits-model^="codex"]')).toBeNull()
   expect(opus.querySelector('.bar.patterned.full')).not.toBeNull()
 })
@@ -133,7 +133,7 @@ it('shows no model rows for an account that is signed out', () => {
 it('shows a dash for every limit that is not measured', () => {
   const container = table()
   expect(cells(container, 'codex').slice(1, 3)).toEqual(['—', '55%'])
-  expect(cells(container, 'spare')).toEqual(['spare account', '—', '—', '—', '—'])
+  expect(cells(container, 'spare')).toEqual(['spare accountClaude', '—', '—', '—', '—'])
 })
 
 it('shows a Grok account its week spend until it reaches its limit, then the reset', () => {
@@ -152,9 +152,9 @@ it('marks a stale reading with its time and a signed-out account instead of its 
     limits[0].stale = true
   })
   expect(cells(container, 'claude')[0]).toBe(
-    `claude account${t('limits.asOf', { time: clockTime(new Date(NOW).toISOString()) })}`
+    `claude accountClaude${t('limits.asOf', { time: clockTime(new Date(NOW).toISOString()) })}`
   )
-  expect(cells(container, 'codex')).toEqual(['codex account', 'Signed out', 'Personal'])
+  expect(cells(container, 'codex')).toEqual(['codex accountCodex', 'Signed out', 'Personal'])
 })
 
 it('says so when there are no agent accounts', () => {

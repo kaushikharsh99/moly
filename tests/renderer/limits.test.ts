@@ -13,6 +13,7 @@ import {
   accountsByAgent,
   accountsInSpace,
   agentReserves,
+  busiestPercent,
   limitsHint,
   limitsRow,
   modelRows,
@@ -545,6 +546,19 @@ it('names the account the space runs on, else the least used one with room', () 
   expect(inUse([])).toBe('quiet')
   expect(inUse(['busy'])).toBe('busy')
   expect(inUse(['busy', 'idle'])).toBe('idle')
+})
+
+it('sums a space up by the fullest account it works on that still has room', () => {
+  const accounts = [
+    ringAccount('busy', 62),
+    ringAccount('quiet', 15),
+    ringAccount('spare', 90),
+    limitedAccount('resting', REACHED.resetsAt)
+  ]
+  const busiest = (...ids: string[]): number | undefined =>
+    busiestPercent(accounts, reserves(accounts, NO_FREEZE, new Set(ids)), NOW)
+  expect(busiest('busy', 'quiet', 'resting')).toBe(62)
+  expect(busiest()).toBe(15)
 })
 
 it('writes the hover sentence for each case', () => {

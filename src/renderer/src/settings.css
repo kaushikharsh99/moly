@@ -1,29 +1,3 @@
-.settings-nav .side-row {
-  height: 34px;
-  gap: 10px;
-  padding-inline: 10px;
-  border-radius: 9px;
-}
-.settings-nav .side-row > .lucide {
-  stroke-width: 1.75;
-  color: var(--fg-2);
-}
-.settings-nav .side-row.is-selected {
-  color: var(--fg);
-  font-weight: 600;
-  background: linear-gradient(115deg, var(--sel), var(--fill-2)), var(--fill);
-  box-shadow:
-    inset 0 0 0 1px var(--line-strong),
-    0 2px 5px rgb(0 0 0 / 6%);
-}
-.settings-nav .side-row.is-selected > .lucide {
-  color: var(--accent-ink);
-}
-.settings-nav .side-panel-label {
-  margin: 18px 18px 6px;
-  font-size: 12px;
-  color: var(--fg-2);
-}
 .general-settings {
   container-type: inline-size;
   padding-top: 8px;
@@ -37,10 +11,6 @@
   font-weight: 600;
   letter-spacing: -0.015em;
   color: var(--fg);
-}
-.general-settings section > div {
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--bg-well) 55%, var(--bg));
 }
 .theme-options {
   display: grid;

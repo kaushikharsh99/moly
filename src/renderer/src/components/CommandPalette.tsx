@@ -111,7 +111,7 @@ export function CommandPalette({ state }: { state: AppState }): React.JSX.Elemen
       closedby="any"
       onClose={close}
       aria-label={t('palette.title')}
-      className="mx-auto mt-[12vh] mb-auto flex max-h-[70vh] w-[600px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-[10px] bg-bg p-0 text-fg shadow-pop backdrop:bg-scrim"
+      className="mx-auto mt-[12vh] mb-auto flex max-h-[70vh] w-[600px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-[16px] bg-bg p-0 text-fg shadow-pop backdrop:bg-scrim"
       onKeyDown={(event) => {
         if (submenu || !modHeld(event, platform) || event.repeat) return
         const index = Number(event.key) - 1

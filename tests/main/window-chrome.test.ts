@@ -11,7 +11,7 @@ import {
 it('keeps the macOS traffic lights where they are today', () => {
   expect(windowChrome('mac', 'dark')).toEqual({
     titleBarStyle: 'hiddenInset',
-    trafficLightPosition: { x: 12, y: 20 }
+    trafficLightPosition: { x: 12, y: 23 }
   })
 })
 

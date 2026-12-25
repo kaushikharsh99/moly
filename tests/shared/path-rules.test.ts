@@ -3,9 +3,11 @@ import {
   hasGitSegment,
   isBelow,
   isDeviceNamespace,
+  isExactPath,
   isGitSegment,
   isUnsafeSegment,
   isWithin,
+  namesPath,
   pathKey,
   relativeWithin,
   samePath,
@@ -58,6 +60,46 @@ describe('isWithin', () => {
       expect(isDeviceNamespace(path, 'mac')).toBe(false)
     }
     expect(isDeviceNamespace('\\\\srv\\share', 'windows')).toBe(false)
+  })
+})
+
+describe('isExactPath', () => {
+  it.each<[Platform, string, boolean]>([
+    ['windows', 'C:\\a\\b.ts', true],
+    ['windows', 'c:/a/../b.ts', true],
+    ['windows', '\\a\\b.ts', true],
+    ['windows', '\\\\srv\\share\\b.ts', true],
+    ['windows', 'C:b.ts', false],
+    ['windows', 'a\\b.ts', false],
+    ['windows', '\\\\?\\C:\\a\\b.ts', false],
+    ['windows', '\\\\?\\Volume{1}\\a\\b.ts', false],
+    ['windows', 'C:\\a\\b.ts:stream', false],
+    ['windows', 'C:\\a.\\b.ts', false],
+    ['windows', 'C:\\a\\b.ts ', false],
+    ['mac', '/a/b.ts:stream', true],
+    ['mac', '/a./b.ts ', true],
+    ['mac', 'a/b.ts', false],
+    ['mac', 'C:\\a\\b.ts', false]
+  ])('%s: "%s" is %s', (platform, path, result) => {
+    expect(isExactPath(path, platform)).toBe(result)
+  })
+})
+
+describe('namesPath', () => {
+  it.each<[Platform, string, string, boolean]>([
+    ['windows', 'type C:\\a\\b.txt', 'C:\\a\\b.txt', true],
+    ['windows', 'type c:/A//B.TXT', 'C:\\a\\b.txt', true],
+    ['windows', 'cat /c/a/b.txt', 'C:\\a\\b.txt', true],
+    ['windows', 'type \\\\srv\\share\\a', '\\\\srv\\share\\a', true],
+    ['windows', 'type \\a\\b.txt', 'C:\\a\\b.txt', true],
+    ['windows', 'type \\\\localhost\\C$\\a\\b.txt', 'C:\\a\\b.txt', true],
+    ['windows', 'type C:\\a\\c.txt', 'C:\\a\\b.txt', false],
+    ['mac', 'cat /a/b.txt', '/a/b.txt', true],
+    ['mac', 'cat /a//b.txt', '/a/b.txt', true],
+    ['mac', 'cat /Jose\u0301/b.txt', '/Jos\u00e9/b.txt', true],
+    ['mac', 'cat /a/c.txt', '/a/b.txt', false]
+  ])('%s: %s names %s is %s', (platform, line, path, result) => {
+    expect(namesPath(line, path, platform)).toBe(result)
   })
 })
 

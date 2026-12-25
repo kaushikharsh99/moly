@@ -95,11 +95,11 @@ export function HandoverDialog({
       onClose={onClose}
       closedby="any"
       aria-labelledby={titleId}
-      className="m-auto w-[560px] max-w-[calc(100vw-48px)] rounded-[10px] bg-bg text-fg shadow-pop backdrop:bg-scrim"
+      className="m-auto w-[560px] max-w-[calc(100vw-48px)] rounded-[16px] bg-bg text-fg shadow-pop backdrop:bg-scrim"
     >
       <header className="flex items-start gap-2 px-4 pt-4">
         <div className="min-w-0 flex-1">
-          <h2 id={titleId} className="text-[13px] font-semibold">
+          <h2 id={titleId} className="text-[15px] font-semibold">
             {t('compact.handover')}
           </h2>
           <p className="num truncate text-[11px] leading-4 text-muted" title={file}>
@@ -127,7 +127,7 @@ export function HandoverDialog({
           </p>
         )}
       </div>
-      <footer className="flex items-center gap-2 border-t border-line px-4 py-3">
+      <footer className="flex items-center gap-2 px-4 pt-1 pb-4">
         <span className="mr-auto text-xs text-muted">{t('compact.kept')}</span>
         <button className="btn btn-lg" onClick={() => run(navigator.clipboard.writeText(file))}>
           <Copy className="lucide" />

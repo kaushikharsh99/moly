@@ -1,3 +1,4 @@
+import { crossfade } from '../../page-transition'
 import {
   ArrowLeft,
   Bell,
@@ -62,7 +63,7 @@ export function SettingsSidebar({ state }: { state: AppState }): React.JSX.Eleme
         type="button"
         className={`side-row row ${selected ? 'is-selected' : ''}`}
         aria-current={selected ? 'page' : undefined}
-        onClick={open}
+        onClick={() => crossfade(open)}
       >
         {icon}
         <span className="min-w-0 truncate" title={label}>
@@ -81,24 +82,21 @@ export function SettingsSidebar({ state }: { state: AppState }): React.JSX.Eleme
     )
   }
   return (
-    <nav
-      aria-label={t('settings.sidebar')}
-      className="settings-nav side-panel flex min-h-0 min-w-0 flex-col"
-    >
+    <nav aria-label={t('settings.sidebar')} className="side-panel flex min-h-0 min-w-0 flex-col">
       <div className="side-panel-head">
         <button
           type="button"
           className="icon-btn"
           aria-label={t('settings.close')}
           title={t('settings.close')}
-          onClick={closeSettings}
+          onClick={() => crossfade(closeSettings)}
         >
           <ArrowLeft />
         </button>
         <b>{t('settings.title')}</b>
       </div>
       <div className="min-h-0 flex-1 overflow-auto pb-2">
-        <h2 className="side-panel-label">{t('settings.app')}</h2>
+        <h2 className="sr-only">{t('settings.app')}</h2>
         {APP_PAGES.map((page) => {
           const Icon = APP_ICONS[page]
           return row(page, <Icon />, t(PAGE_TITLES[page]), () => openSettings(page))

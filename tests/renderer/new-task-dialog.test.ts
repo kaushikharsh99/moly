@@ -134,7 +134,7 @@ it('opens From ticket with the requested space first project and a project field
 it('shows Account pills with rings, the tighter remaining percent and Best, and submits an optional title', async () => {
   await click(button(view.container, t('newTask.fresh')))
   const row = get(view.container, 'div[aria-label="Account"]')
-  expect(row.querySelectorAll('svg')).toHaveLength(2)
+  expect(row.querySelectorAll('.usage-ring')).toHaveLength(2)
   expect(row.querySelector('.usage-ring .usage-value')?.getAttribute('stroke-dasharray')).toBe(
     '10 100'
   )
@@ -231,7 +231,7 @@ it('shows unavailable usage without a ring for the default login', () => {
   view = render(createElement(NewTaskDialog, { state, projectId: 'p' }))
   const row = get(view.container, 'div[aria-label="Account"]')
   expect(row.textContent).toContain('Default login · Usage unavailable Best')
-  expect(row.querySelector('svg')).toBeNull()
+  expect(row.querySelector('.usage-ring')).toBeNull()
 })
 
 it('ignores an expired five-hour window in the account ring and remaining text', async () => {

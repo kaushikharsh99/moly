@@ -72,7 +72,7 @@ export function SpaceMark({
       }}
     >
       {/* Inline styles must beat the global .lucide and selected rail/button rules. */}
-      <Icon style={{ width: '100%', height: '100%', color: 'inherit', strokeWidth: 2.2 }} />
+      <Icon style={{ width: '100%', height: '100%', color: 'inherit', strokeWidth: 1.8 }} />
     </span>
   )
 }

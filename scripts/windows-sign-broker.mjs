@@ -1,56 +1,28 @@
 // @ts-check
 // Holds the eSigner sign-in in memory for the runner user and serves signing requests from an
-// unprivileged build user over a Unix domain socket. Only regular PE files within the size and
-// request limits are signed, and all errors returned to the client have secrets masked.
+// unprivileged build user over a half-open Unix domain socket. Each request sends raw PE bytes
+// and closes its write side; the broker reads the whole request before replying so refused
+// requests do not race the client's upload.
+import { createReadStream, createWriteStream } from 'node:fs'
 import { lstat, mkdtemp, open, rm } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { redact } from './mac-release-core.mjs'
 import {
   ESIGNER_VARS,
   MAX_SIGN_FILE_BYTES,
-  createSocketReader,
-  encodeFrameHeader,
   esignerSetup,
-  readFrameHeader,
   secretsOf,
-  signWithEsigner,
-  writeFileToSocket
+  signWithEsigner
 } from './windows-sign.mjs'
 
 export const DEFAULT_MAX_SIGNS = 4
 const DEFAULT_IDLE_TIMEOUT_MS = 60_000
+const DRAIN_SLACK_BYTES = 64 * 1024
 const DOS_HEADER_BYTES = 0x40
 const PE_OFFSET_POS = 0x3c
-
-/**
- * @param {string} name
- * @returns {string}
- */
-export function safeLogName(name) {
-  const cleaned = basename(name)
-    .replace(/[^A-Za-z0-9._-]/g, '_')
-    .slice(0, 120)
-  return cleaned === '' || cleaned === '.' || cleaned === '..' ? 'file.exe' : cleaned
-}
-
-/**
- * @param {Record<string, unknown>} header
- * @param {number} signedCount
- * @param {number} maxSigns
- * @param {number} maxBytes
- * @returns {{ ok: true; name: string; size: number } | { ok: false; error: string }}
- */
-export function validateSignRequest(header, signedCount, maxSigns, maxBytes) {
-  if (signedCount >= maxSigns) return { ok: false, error: `signing limit reached (${maxSigns}).` }
-  const { name, size } = header
-  if (typeof name !== 'string') return { ok: false, error: 'request name must be a string.' }
-  if (typeof size !== 'number' || !Number.isSafeInteger(size) || size <= 0 || size > maxBytes)
-    return { ok: false, error: `request size must be between 1 and ${maxBytes} bytes.` }
-  return { ok: true, name: safeLogName(name), size }
-}
 
 /**
  * Checks DOS `MZ` magic and the `PE\0\0` signature at `e_lfanew`.
@@ -80,7 +52,219 @@ export async function isPeFile(file, fileSize) {
  */
 function sendError(socket, error) {
   if (socket.destroyed || !socket.writable) return
-  socket.end(encodeFrameHeader({ ok: false, error }))
+  socket.end(`${JSON.stringify({ ok: false, error })}\n`)
+}
+
+/**
+ * Drains incoming bytes to EOF without storing them, bounded by `maxDrainBytes` and timeout.
+ * @param {import('node:net').Socket} socket
+ * @param {number} maxDrainBytes
+ * @param {number} idleTimeoutMs
+ * @returns {Promise<{ aborted: boolean }>}
+ */
+function drainSocket(socket, maxDrainBytes, idleTimeoutMs) {
+  return new Promise((resolve) => {
+    let received = 0
+    let done = false
+
+    /** @param {boolean} aborted */
+    const finish = (aborted) => {
+      if (done) return
+      done = true
+      socket.setTimeout(0)
+      socket.off('timeout', onTimeout)
+      socket.off('data', onData)
+      socket.off('end', onEnd)
+      socket.off('close', onAbort)
+      socket.off('error', onAbort)
+      resolve({ aborted })
+    }
+
+    const onTimeout = () => {
+      socket.destroy()
+      finish(true)
+    }
+    /** @param {Buffer} chunk */
+    const onData = (chunk) => {
+      received += chunk.length
+      if (received > maxDrainBytes) {
+        socket.destroy()
+        finish(true)
+      }
+    }
+    const onEnd = () => finish(false)
+    const onAbort = () => finish(true)
+
+    socket.setTimeout(idleTimeoutMs, onTimeout)
+    socket.on('data', onData)
+    socket.once('end', onEnd)
+    socket.once('close', onAbort)
+    socket.once('error', onAbort)
+    if (socket.destroyed) onAbort()
+    else if (socket.readableEnded) onEnd()
+    else socket.resume()
+  })
+}
+
+/**
+ * Streams incoming bytes into `target` until EOF. If the request exceeds `maxBytes`, stops
+ * writing to disk and drains up to `maxBytes + DRAIN_SLACK_BYTES` so the client receives the
+ * size error instead of a reset.
+ * @param {import('node:net').Socket} socket
+ * @param {string} target
+ * @param {number} maxBytes
+ * @param {number} idleTimeoutMs
+ * @returns {Promise<{ received: number; tooLarge: boolean; aborted: boolean; writeError: Error | null }>}
+ */
+function receiveToFile(socket, target, maxBytes, idleTimeoutMs) {
+  return new Promise((resolve) => {
+    const fileStream = createWriteStream(target, { mode: 0o600 })
+    const maxDrainBytes = maxBytes + DRAIN_SLACK_BYTES
+    let received = 0
+    let tooLarge = false
+    let done = false
+    /** @type {Error | null} */
+    let writeError = null
+
+    fileStream.on('error', (error) => {
+      writeError = error
+    })
+
+    const cleanup = () => {
+      socket.setTimeout(0)
+      socket.off('timeout', onTimeout)
+      socket.off('data', onData)
+      socket.off('end', onEnd)
+      socket.off('close', onAbort)
+      socket.off('error', onAbort)
+    }
+
+    /** @param {boolean} aborted */
+    const finish = (aborted) => {
+      if (done) return
+      done = true
+      cleanup()
+      resolve({ received, tooLarge, aborted, writeError })
+    }
+
+    const onTimeout = () => {
+      fileStream.destroy()
+      socket.destroy()
+      finish(true)
+    }
+
+    /** @param {Buffer} chunk */
+    const onData = (chunk) => {
+      if (done) return
+      received += chunk.length
+      if (received > maxDrainBytes) {
+        fileStream.destroy()
+        socket.destroy()
+        finish(true)
+        return
+      }
+      if (received > maxBytes) {
+        if (!tooLarge) {
+          tooLarge = true
+          fileStream.destroy()
+        }
+        return
+      }
+      if (writeError) return
+      if (!fileStream.write(chunk)) {
+        socket.pause()
+        const onDrain = () => {
+          fileStream.off('error', onDrainError)
+          if (!done && !tooLarge && !socket.destroyed) socket.resume()
+        }
+        /** @param {Error} error */
+        const onDrainError = (error) => {
+          fileStream.off('drain', onDrain)
+          writeError = error
+          if (!done && !socket.destroyed) socket.resume()
+        }
+        fileStream.once('drain', onDrain)
+        fileStream.once('error', onDrainError)
+      }
+    }
+
+    const onEnd = () => {
+      if (done) return
+      if (tooLarge || writeError) {
+        fileStream.destroy()
+        finish(false)
+        return
+      }
+      cleanup()
+      fileStream.once('finish', () => finish(false))
+      fileStream.once('error', (error) => {
+        writeError = error
+        finish(false)
+      })
+      fileStream.end()
+    }
+
+    const onAbort = () => {
+      fileStream.destroy()
+      finish(true)
+    }
+
+    socket.setTimeout(idleTimeoutMs, onTimeout)
+    socket.on('data', onData)
+    socket.once('end', onEnd)
+    socket.once('close', onAbort)
+    socket.once('error', onAbort)
+    if (socket.destroyed) onAbort()
+    else if (socket.readableEnded) onEnd()
+    else socket.resume()
+  })
+}
+
+/**
+ * Streams a signed file to the client without ending the socket so the broker can delete the
+ * temp directory and clear `busy` before sending FIN.
+ * @param {import('node:net').Socket} socket
+ * @param {string} file
+ */
+function streamResponseFile(socket, file) {
+  return new Promise((resolve, reject) => {
+    const stream = createReadStream(file)
+    let settled = false
+    const cleanup = () => {
+      socket.off('close', onSocketClose)
+      socket.off('error', onSocketError)
+    }
+    const onSocketClose = () => {
+      if (settled) return
+      settled = true
+      cleanup()
+      stream.destroy()
+      resolve(undefined)
+    }
+    /** @param {Error} error */
+    const onSocketError = (error) => {
+      if (settled) return
+      settled = true
+      cleanup()
+      stream.destroy()
+      reject(error)
+    }
+    stream.once('error', (error) => {
+      if (settled) return
+      settled = true
+      cleanup()
+      reject(error)
+    })
+    stream.once('end', () => {
+      if (settled) return
+      settled = true
+      cleanup()
+      resolve(undefined)
+    })
+    socket.once('close', onSocketClose)
+    socket.once('error', onSocketError)
+    stream.pipe(socket, { end: false })
+  })
 }
 
 /**
@@ -110,35 +294,50 @@ export async function startSigningBroker({
 
   /** @param {import('node:net').Socket} socket */
   const handleConnection = async (socket) => {
+    socket.pause()
     sockets.add(socket)
     socket.once('close', () => sockets.delete(socket))
     socket.on('error', () => {})
-    if (busy) {
-      sendError(socket, 'another signing request is in progress.')
-      return
-    }
-    busy = true
-    const reader = createSocketReader(socket)
+
+    const acquired = !busy
+    if (acquired) busy = true
     /** @type {string | null} */
     let jobDir = null
     /** @type {string | null} */
     let errorToSend = null
-    const onTimeout = () => socket.destroy(new Error('signing request timed out.'))
-    socket.setTimeout(idleTimeoutMs, onTimeout)
+    let headerSent = false
+
     try {
-      const header = await readFrameHeader(reader)
-      const request = validateSignRequest(header, signedCount, maxSigns, maxBytes)
-      if (!request.ok) {
-        errorToSend = request.error
+      if (!acquired) {
+        const drained = await drainSocket(socket, maxBytes + DRAIN_SLACK_BYTES, idleTimeoutMs)
+        if (drained.aborted) return
+        errorToSend = 'another signing request is in progress.'
+        return
+      }
+      if (signedCount >= maxSigns) {
+        const drained = await drainSocket(socket, maxBytes + DRAIN_SLACK_BYTES, idleTimeoutMs)
+        if (drained.aborted) return
+        errorToSend = `signing limit reached (${maxSigns}).`
         return
       }
       jobDir = await mkdtemp(join(workDir, 'job-'))
       const target = join(jobDir, 'target.exe')
-      await reader.readToFile(target, request.size, { rejectTrailing: true })
-      socket.setTimeout(0)
-      socket.off('timeout', onTimeout)
-      if (!(await isPeFile(target, request.size))) {
-        errorToSend = `${request.name} is not a PE executable.`
+      const received = await receiveToFile(socket, target, maxBytes, idleTimeoutMs)
+      if (received.aborted) return
+      if (received.writeError) {
+        errorToSend = received.writeError.message
+        return
+      }
+      if (received.received === 0) {
+        errorToSend = 'request is empty.'
+        return
+      }
+      if (received.tooLarge) {
+        errorToSend = `request size must be between 1 and ${maxBytes} bytes.`
+        return
+      }
+      if (!(await isPeFile(target, received.received))) {
+        errorToSend = 'not a PE executable.'
         return
       }
       signedCount += 1
@@ -150,24 +349,28 @@ export async function startSigningBroker({
         signedInfo.size <= 0 ||
         signedInfo.size > maxBytes
       ) {
-        errorToSend = `signed output for ${request.name} is invalid.`
+        errorToSend = 'signed output is invalid.'
         return
       }
-      socket.write(encodeFrameHeader({ ok: true, size: signedInfo.size }))
-      await writeFileToSocket(socket, target)
+      if (socket.destroyed || !socket.writable) return
+      headerSent = true
+      socket.write(`${JSON.stringify({ ok: true, size: signedInfo.size })}\n`)
+      await streamResponseFile(socket, target)
     } catch (error) {
-      errorToSend = redact(error instanceof Error ? error.message : String(error), secrets)
+      if (headerSent) {
+        if (!socket.destroyed) socket.destroy()
+      } else {
+        errorToSend = redact(error instanceof Error ? error.message : String(error), secrets)
+      }
     } finally {
-      reader.dispose()
-      socket.off('timeout', onTimeout)
       if (jobDir) await rm(jobDir, { recursive: true, force: true })
-      busy = false
-      if (errorToSend !== null) sendError(socket, errorToSend)
+      if (acquired) busy = false
+      if (!headerSent && errorToSend !== null) sendError(socket, errorToSend)
       else if (!socket.destroyed) socket.end()
     }
   }
 
-  const server = createServer((socket) => {
+  const server = createServer({ allowHalfOpen: true }, (socket) => {
     void handleConnection(socket)
   })
 

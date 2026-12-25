@@ -14,7 +14,7 @@ import { useNow } from '../hooks'
 import { run, select, toggleBackground, useMoly } from '../store'
 import { t } from '../strings/t'
 import { StatusGlyph } from './StatusGlyph'
-import { VendorPlate } from './VendorPlate'
+import { AgentLogo } from './AgentLogo'
 
 const ROW_COLUMNS = 'grid-cols-[14px_minmax(0,1fr)_auto_56px_100px]'
 
@@ -147,7 +147,7 @@ function BackgroundRows({
                 <StatusGlyph state={row.glyph} />
                 <span className="flex min-w-0 items-center gap-2">
                   <b className="truncate font-medium text-fg">{row.name}</b>
-                  <VendorPlate agent={row.agent} />
+                  <AgentLogo agent={row.agent} title={null} decorative />
                 </span>
                 <span className="num text-right text-[11px]">
                   {row.tokens ?? t('header.noContext')}

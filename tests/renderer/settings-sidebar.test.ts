@@ -104,15 +104,15 @@ it('lists the App pages, every space and every project, with the shared row at t
     'Work',
     t('settings.projects'),
     'repo',
+    t('sidebar.work'),
     t('config.title'),
-    expect.stringContaining('Limits'),
     t('settings.title'),
+    expect.stringContaining('Limits'),
     t('settings.aboutVersion', { version: '0.9.42' })
   ])
   expect(document.querySelector(`nav[aria-label="${t('sidebar.label')}"]`)).toBeNull()
   expect(current(nav)).toEqual([t('settings.general')])
   expect(button(nav, t('settings.title')).classList.contains('is-selected')).toBe(true)
-  expect(nav.textContent).toContain('v0.9.42')
 })
 
 it('opens a space or project page from its row, even with one space', async () => {
@@ -147,8 +147,7 @@ it('opens About from the version, with the build, the CLI check and the changelo
     }
   })
   const container = await openApp()
-  const nav = sidebar(container)
-  await click(button(nav, t('settings.aboutVersion', { version: '0.9.42' })))
+  await click(button(container, t('settings.aboutVersion', { version: '0.9.42' })))
   expect(useMoly.getState().settingsView).toBe('about')
   await flush()
   const main = get(container, 'main')
@@ -161,7 +160,9 @@ it('opens About from the version, with the build, the CLI check and the changelo
     settingsHistory: [{ settingsView: 'about' }]
   })
   expect(
-    button(nav, t('settings.aboutVersion', { version: '0.9.42' })).getAttribute('aria-current')
+    button(container, t('settings.aboutVersion', { version: '0.9.42' })).getAttribute(
+      'aria-current'
+    )
   ).toBe('page')
 })
 
@@ -250,9 +251,9 @@ it('closes from ← Settings, and the collapsed rail never stands in for the Set
   expect(container.querySelector(`nav[aria-label="${t('sidebar.rail')}"]`)).not.toBeNull()
 })
 
-it('shows the same bottom row with the version in the main sidebar', async () => {
+it('goes back to work from the bottom row', async () => {
+  openSettings('about')
   const container = await openApp()
-  const nav = get(container, `nav[aria-label="${t('sidebar.label')}"]`)
-  await click(button(nav, t('settings.aboutVersion', { version: '0.9.42' })))
-  expect(useMoly.getState().settingsView).toBe('about')
+  await click(button(sidebar(container), t('sidebar.work')))
+  expect(useMoly.getState().settingsView).toBeNull()
 })

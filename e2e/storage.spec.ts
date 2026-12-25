@@ -9,6 +9,7 @@ import {
   launch,
   launchApp,
   openSpace,
+  quitCopy,
   seedStartAccount,
   TURN,
   waitForAgentStart
@@ -128,7 +129,7 @@ test('Free up moves old chats and rewind points to the Trash, deletes only the l
       return { taskId: task.id, sessionId: session.id }
     })
     await waitForAgentStart(page, sessionId, TURN)
-    await app.close()
+    await quitCopy(app, dir)
 
     const statePath = join(dir, 'user-data', 'state.json')
     const state: AppState = JSON.parse(await readFile(statePath, 'utf8'))
@@ -229,7 +230,7 @@ test('Free up moves old chats and rewind points to the Trash, deletes only the l
       TURN
     )
   } finally {
-    if (restarted) await restarted.close()
+    if (restarted) await quitCopy(restarted, dir)
     await close(launched)
   }
 })

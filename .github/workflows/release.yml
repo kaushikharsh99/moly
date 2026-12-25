@@ -194,16 +194,24 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '21'
+      # The signing secrets are handed to this Java, so it is one exact build, pinned by its checksum
+      # like the tool it runs, and not whatever a download service offers on the day of the release.
+      - name: Download the Java that runs CodeSignTool
+        env:
+          JDK_URL: https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_aarch64_mac_hotspot_21.0.13.1_2.tar.gz
+          JDK_SHA256: 48067f2b7c958ed104a9d8a5749be7d25220b0a356b4d2d1bcfaab3e16ad0b14
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/jdk.tar.gz" "$JDK_URL"
+          echo "$JDK_SHA256  $RUNNER_TEMP/jdk.tar.gz" | shasum -a 256 -c -
+          mkdir "$RUNNER_TEMP/jdk"
+          tar -xzf "$RUNNER_TEMP/jdk.tar.gz" -C "$RUNNER_TEMP/jdk" --strip-components 1
+          rm -f "$RUNNER_TEMP/jdk.tar.gz"
 
       - name: Note the Node and Java that will run the signing broker
         id: tools
         run: |
           node="$(command -v node)"
-          java="$(command -v java)"
+          java="$RUNNER_TEMP/jdk/Contents/Home/bin/java"
           echo "node_path=$node" >> "$GITHUB_OUTPUT"
           echo "node_sha256=$(/usr/bin/shasum -a 256 "$node" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
           echo "java_path=$java" >> "$GITHUB_OUTPUT"
@@ -250,12 +258,12 @@ jobs:
           for path in "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE/scripts" \
             "$GITHUB_WORKSPACE/scripts/windows-sign.mjs" \
             "$GITHUB_WORKSPACE/scripts/windows-sign-broker.mjs" \
-            "$(dirname "$RUNNER_TEMP")" "$RUNNER_TEMP" "$RUNNER_TEMP/codesigntool" \
+            "$(dirname "$RUNNER_TEMP")" "$RUNNER_TEMP" "$RUNNER_TEMP/jdk" "$RUNNER_TEMP/codesigntool" \
             "$(dirname "$GITHUB_ENV")" "$GITHUB_ENV" "$GITHUB_PATH" "$GITHUB_OUTPUT" \
             "$NODE_PATH_USED" "$node_dir" "$JAVA_PATH_USED" "$java_dir" "$RUNNER_TOOL_CACHE" "$HOME"; do
             as_builder /bin/test -w "$path" && fail "The build user can write $path."
           done
-          open_to_all="$(find "$GITHUB_WORKSPACE" "$(dirname "$node_dir")" "$(dirname "$java_dir")" "$RUNNER_TEMP/codesigntool" ! -type l -perm -0002 -print -quit)"
+          open_to_all="$(find "$GITHUB_WORKSPACE" "$(dirname "$node_dir")" "$RUNNER_TEMP/jdk" "$RUNNER_TEMP/codesigntool" ! -type l -perm -0002 -print -quit)"
           [ -z "$open_to_all" ] || fail "$open_to_all is writable by every user."
           echo "The build user has no sudo and cannot write the checkout, CodeSignTool, runner folders, Node or Java."
 
@@ -268,6 +276,24 @@ jobs:
             PATH="$BUILD_ROOT/node/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
             NODE_OPTIONS="$NODE_OPTIONS" CI=true MOLY_RELEASE_BUILD=1 \
             /bin/sh -c "cd '$BUILD_ROOT/src' && npm ci && npm run build && node scripts/check-release-build.mjs out/main/build.json"
+
+      # Anything left running by npm ci or the build must be gone before the signing credentials
+      # enter the runner's environment.
+      - name: Stop the build user before the signing credentials arrive
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          sudo launchctl bootout "user/$BUILD_ID" 2> /dev/null || true
+          sudo crontab -u "$BUILD_USER" -r 2> /dev/null || true
+          for _ in 1 2 3 4 5; do
+            sudo pkill -STOP -U "$BUILD_ID" || true
+            sudo pkill -KILL -U "$BUILD_ID" || true
+            pgrep -U "$BUILD_ID" > /dev/null || break
+            sleep 1
+          done
+          pgrep -U "$BUILD_ID" > /dev/null && fail "A process of the build user is still running."
+          pgrep -u "$BUILD_ID" > /dev/null && fail "A process runs as the build user."
+          echo "No build process is running."
 
       - name: Package and sign the Windows installer via the signing broker
         working-directory: /
@@ -283,6 +309,8 @@ jobs:
         run: |
           set -euo pipefail
           fail() { echo "::error::$1"; exit 1; }
+          pgrep -U "$BUILD_ID" > /dev/null && fail "A process of the build user is running."
+          pgrep -u "$BUILD_ID" > /dev/null && fail "A process runs as the build user."
           [ -z "$(/usr/bin/git -C "$GITHUB_WORKSPACE" status --porcelain --untracked-files=all)" ] || fail "The checkout changed."
           echo "$NODE_SHA256  $NODE_PATH_USED" | /usr/bin/shasum -a 256 -c - > /dev/null || fail "Node changed."
           echo "$JAVA_SHA256  $JAVA_PATH_USED" | /usr/bin/shasum -a 256 -c - > /dev/null || fail "Java changed."
@@ -309,15 +337,9 @@ jobs:
           sudo mkdir -m 700 "$SIGN_SOCK_DIR"
           sudo chown "$(id -u):$(id -g)" "$SIGN_SOCK_DIR"
 
-          /usr/bin/env -i \
-            HOME="$HOME" \
-            TMPDIR="$broker_tmp" \
-            PATH="$(dirname "$JAVA_PATH_USED"):/usr/bin:/bin:/usr/sbin:/sbin" \
-            CODE_SIGN_TOOL_PATH="$RUNNER_TEMP/codesigntool" \
-            ES_USERNAME="$ES_USERNAME" \
-            ES_PASSWORD="$ES_PASSWORD" \
-            ES_CREDENTIAL_ID="$ES_CREDENTIAL_ID" \
-            ES_TOTP_SECRET="$ES_TOTP_SECRET" \
+          TMPDIR="$broker_tmp" \
+          PATH="$(dirname "$JAVA_PATH_USED"):/usr/bin:/bin:/usr/sbin:/sbin" \
+          CODE_SIGN_TOOL_PATH="$RUNNER_TEMP/codesigntool" \
             "$NODE_PATH_USED" "$GITHUB_WORKSPACE/scripts/windows-sign-broker.mjs" --socket "$socket_path" > "$ready_log" &
           broker_pid=$!
 
@@ -329,6 +351,7 @@ jobs:
             sleep 0.5
           done
           [ -S "$socket_path" ] || fail "The signing broker did not create its socket."
+          unset ES_USERNAME ES_PASSWORD ES_CREDENTIAL_ID ES_TOTP_SECRET
 
           sudo chown "$(id -u):$BUILD_ID" "$socket_path"
           sudo chmod 0660 "$socket_path"
@@ -374,7 +397,7 @@ jobs:
         if: always()
         run: |
           sudo pkill -KILL -U "$BUILD_ID" 2> /dev/null || true
-          sudo rm -rf "$BUILD_ROOT" "$SIGN_SOCK_DIR" "$RUNNER_TEMP/broker-tmp" "$RUNNER_TEMP/codesigntool" "$RUNNER_TEMP/codesigntool.zip"
+          sudo rm -rf "$BUILD_ROOT" "$SIGN_SOCK_DIR" "$RUNNER_TEMP/broker-tmp" "$RUNNER_TEMP/jdk" "$RUNNER_TEMP/jdk.tar.gz" "$RUNNER_TEMP/codesigntool" "$RUNNER_TEMP/codesigntool.zip"
           sudo dscl . -delete "/Users/$BUILD_USER" 2> /dev/null || true
           sudo dscl . -delete "/Groups/$BUILD_USER" 2> /dev/null || true
 

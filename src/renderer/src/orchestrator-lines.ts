@@ -10,9 +10,7 @@ import { goalTitle } from '../../shared/orchestrator/goal-identity'
 import { afterTestEvent, testLineText, type TestRounds } from './orchestrator-test-lines'
 import { goalDoneText, sinceText, titleList } from './orchestrator-story'
 import { FORGOTTEN_AFTER_DAYS } from '../../shared/orchestrator/put-aside'
-import { plural, t } from './strings/t'
-
-const listFormat = new Intl.ListFormat('en', { type: 'conjunction' })
+import { listNames, plural, t } from './strings/t'
 
 interface Titles {
   task: (taskId: string) => string
@@ -153,9 +151,7 @@ function textsOf(event: OrchestratorEvent, title: Titles, now: Date): string[] {
       return [
         t('orchestrator.line.pullFailed', {
           title: title.task(event.taskId),
-          problems: listFormat.format(
-            event.fixes.map((fix) => t(`orchestrator.line.pullProblem.${fix}`))
-          )
+          problems: listNames(event.fixes.map((fix) => t(`orchestrator.line.pullProblem.${fix}`)))
         })
       ]
     case 'task-pull-stopped':
@@ -169,7 +165,7 @@ function textsOf(event: OrchestratorEvent, title: Titles, now: Date): string[] {
     case 'group-checks-passed':
       return [t('orchestrator.line.sentPassed', { number: event.number })]
     case 'group-failed': {
-      const problems = listFormat.format(
+      const problems = listNames(
         event.fixes.map((fix) => t(`orchestrator.line.pullProblem.${fix}`))
       )
       return [
@@ -194,7 +190,7 @@ function textsOf(event: OrchestratorEvent, title: Titles, now: Date): string[] {
       ]
     case 'group-merged': {
       const taskIds = title.sent(event.number)
-      const titles = listFormat.format(taskIds.map(title.task))
+      const titles = listNames(taskIds.map(title.task))
       return [
         event.inProject
           ? plural('orchestrator.line.sentMerged', taskIds.length, {
@@ -282,7 +278,7 @@ function textsOf(event: OrchestratorEvent, title: Titles, now: Date): string[] {
     case 'queue-stopped':
       return [
         plural('orchestrator.line.queueStopped', event.waiting.length, {
-          titles: listFormat.format(event.stalled)
+          titles: listNames(event.stalled)
         })
       ]
     case 'goal-dropped':

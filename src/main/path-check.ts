@@ -1,5 +1,5 @@
-import { realpath } from 'node:fs/promises'
-import { basename } from 'node:path'
+import { lstat, realpath } from 'node:fs/promises'
+import { basename, dirname, join, resolve } from 'node:path'
 import {
   hasGitSegment,
   isBelow,
@@ -11,6 +11,7 @@ import {
   samePath,
   storedForm
 } from '../shared/path-rules'
+import { hasCode } from './errno'
 import { platform } from './platform'
 
 // The path rules bound to the system Moly runs on; main code calls these, and the rules themselves are tested
@@ -45,4 +46,23 @@ export const storedPath = (path: string): string => storedForm(path, platform)
 export async function realWithin(path: string, root: string): Promise<string | null> {
   const [realPath, realRoot] = await Promise.all([realpath(path), realpath(root)])
   return within(realPath, realRoot) ? realPath : null
+}
+
+/** `path` with every link and Windows short name on it resolved, whether or not its last parts exist yet.
+ *  Null when the disk cannot tell where it leads, as past a broken link. */
+export async function realPathOf(path: string): Promise<string | null> {
+  const tail: string[] = []
+  let probe = resolve(path)
+  for (;;) {
+    try {
+      return join(await realpath(probe), ...tail)
+    } catch (error) {
+      if (!hasCode(error, 'ENOENT') || (await lstat(probe).catch(() => null))?.isSymbolicLink())
+        return null
+      const parent = dirname(probe)
+      if (parent === probe) return null
+      tail.unshift(basename(probe))
+      probe = parent
+    }
+  }
 }

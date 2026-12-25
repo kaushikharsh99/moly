@@ -87,7 +87,9 @@ export const rest: Pick<Translation<'es'>, KeysOf<'rest'>> = {
   },
   project: {
     openFolder: 'Abrir una carpeta',
+    openFolderHint: 'Trabaja con código que ya está en este equipo',
     createNew: 'Crear un proyecto nuevo',
+    createNewHint: 'Empieza con una carpeta vacía y un repositorio git nuevo',
     name: 'Nombre del proyecto',
     shownName: 'Nombre',
     shownNameLine: 'Solo se ve en Moly; la carpeta conserva su nombre.',
@@ -127,8 +129,10 @@ export const rest: Pick<Translation<'es'>, KeysOf<'rest'>> = {
       title: 'No se pudo mostrar la barra lateral',
       body: 'El resto de Moly sigue funcionando.'
     },
+    resize: 'Cambiar el ancho de la barra lateral',
     boardAll: 'Tablero · Todos los espacios',
     boardAndSpaces: 'Tablero y espacios',
+    work: 'Tablero y chats',
     createSpace: 'Crear espacio…',
     search: 'Buscar',
     placeNeedsYou: '{name}, te necesita',

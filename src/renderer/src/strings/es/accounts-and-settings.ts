@@ -818,10 +818,7 @@ export const accountsAndSettings: Pick<Translation<'es'>, KeysOf<'accounts-and-s
   vendor: {
     claude: 'Claude',
     codex: 'Codex',
-    grok: 'Grok',
-    claudePlate: 'CL',
-    codexPlate: 'CX',
-    grokPlate: 'GK'
+    grok: 'Grok'
   },
   accountsPage: {
     lead: 'Cuánto se usó de cada plan y cuándo se reinicia.',

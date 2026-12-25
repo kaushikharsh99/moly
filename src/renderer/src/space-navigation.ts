@@ -22,6 +22,7 @@ export function backdropColor(
   state: AppState,
   view: {
     selectedSessionId: string | null
+    emptySpaceId: string | null
     settingsView: SettingsView | null
     settingsSpaceId: string | null
     settingsProjectId: string | null
@@ -35,9 +36,9 @@ export function backdropColor(
       null
     )
   }
-  return view.selectedSessionId
-    ? (currentSpace(state, null, view.selectedSessionId)?.color ?? null)
-    : null
+  if (view.selectedSessionId)
+    return currentSpace(state, null, view.selectedSessionId)?.color ?? null
+  return state.spaces.find(({ id }) => id === view.emptySpaceId)?.color ?? null
 }
 
 export function spaceSwitchTarget(

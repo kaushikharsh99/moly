@@ -110,7 +110,11 @@ async function readMain(
   env: NodeJS.ProcessEnv
 ): Promise<{ current: string | null; mainDirty: boolean }> {
   // Untracked files stay out: a merge or a reset refuses on its own to overwrite one.
-  const main = await git(repoPath, ['status', '--porcelain', '--untracked-files=no'], env)
+  const main = await git(
+    repoPath,
+    ['--no-optional-locks', 'status', '--porcelain', '--untracked-files=no'],
+    env
+  )
   const head = (await git(repoPath, ['rev-parse', '--abbrev-ref', 'HEAD'], env)).trim()
   return { current: head === 'HEAD' ? null : head, mainDirty: main.trim() !== '' }
 }

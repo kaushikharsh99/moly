@@ -8,7 +8,7 @@ import {
 import { agentName } from '../format'
 import { t } from '../strings/t'
 import { OptionRow, RowGroup } from './SettingRows'
-import { VendorPlate } from './VendorPlate'
+import { AgentLogo } from './AgentLogo'
 
 export function PermissionModePicker({
   value,
@@ -46,8 +46,8 @@ export function PermissionModePicker({
       </div>
       <div className="space-y-1.5 px-3.5 py-2.5 text-xs leading-[18px] text-muted">
         {agents.map((agent) => (
-          <p key={agent} className="flex items-baseline gap-1.5">
-            <VendorPlate agent={agent} />
+          <p key={agent} className="flex items-start gap-2 [&>.agent-logo]:mt-0.5">
+            <AgentLogo agent={agent} title={null} decorative />
             <span>
               {t('settings.permissionsAgentLine', {
                 agent: agentName(agent),

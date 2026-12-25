@@ -87,7 +87,9 @@ export const rest: Pick<Translation<'uk'>, KeysOf<'rest'>> = {
   },
   project: {
     openFolder: 'Відкрити папку',
+    openFolderHint: 'Робота з кодом, який уже є на цьому комп’ютері',
     createNew: 'Створити новий проєкт',
+    createNewHint: 'Порожня папка й новий git-репозиторій',
     name: 'Назва проєкту',
     shownName: 'Назва',
     shownNameLine: 'Цю назву видно лише в Moly. Назва папки не зміниться.',
@@ -125,8 +127,10 @@ export const rest: Pick<Translation<'uk'>, KeysOf<'rest'>> = {
       title: 'Не вдалося показати бічну панель',
       body: 'Решта Moly продовжує працювати.'
     },
+    resize: 'Змінити ширину бічної панелі',
     boardAll: 'Дошка · Усі простори',
     boardAndSpaces: 'Дошка і простори',
+    work: 'Дошка та чати',
     createSpace: 'Створити простір…',
     search: 'Пошук',
     placeNeedsYou: '{name}, чекає на вас',

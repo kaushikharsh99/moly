@@ -4,7 +4,7 @@ import { agentName } from '../format'
 import { usePopover } from '../hooks'
 import { useMoly } from '../store'
 import { t } from '../strings/t'
-import { VendorPlate } from './VendorPlate'
+import { AgentLogo } from './AgentLogo'
 
 export function HandoffControl({
   session,
@@ -58,7 +58,7 @@ export function HandoffControl({
                 onPick(vendor)
               }}
             >
-              <VendorPlate agent={vendor} />
+              <AgentLogo agent={vendor} title={null} decorative />
               {agentName(vendor)}
             </button>
           ))}

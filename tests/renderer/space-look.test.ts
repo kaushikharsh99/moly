@@ -112,6 +112,7 @@ it('starts settings with the name, icon and color rows and saves the look at onc
   expect(
     backdropColor(state, {
       selectedSessionId: null,
+      emptySpaceId: null,
       settingsView: 'general',
       settingsSpaceId: space.id,
       settingsProjectId: null
@@ -231,7 +232,7 @@ it('crossfades the frame color over the same time the next space slides in', () 
   mockMoly({ getOptions: vi.fn(async () => []) })
   const { container } = render(createElement(App))
   const frame = container.querySelector<HTMLElement>('.window-frame')
-  expect(frame?.style.transition).toBe(spaceSwitchTransition('--space-color'))
+  expect(frame?.style.transition).toContain(spaceSwitchTransition('--space-color'))
 })
 
 it('keeps every color above 3:1 contrast on both themes and every space-tinted frame', () => {

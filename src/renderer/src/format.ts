@@ -149,8 +149,13 @@ export function shortRef(ref: string): string {
   return ref.replace(/^refs\/(?:heads|remotes)\//, '')
 }
 
+// Intl writes the names of months and languages in lowercase in most languages.
+export function capitalized(name: string, language: string): string {
+  return name.charAt(0).toLocaleUpperCase(language) + name.slice(1)
+}
+
 export function clockTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString('en', {
+  return new Date(iso).toLocaleTimeString(currentLanguage(), {
     hour: '2-digit',
     minute: '2-digit',
     hourCycle: 'h23'

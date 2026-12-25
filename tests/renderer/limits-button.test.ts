@@ -94,6 +94,20 @@ it('shows no agent mark while every account has room', () => {
   expect(trigger(container).getAttribute('aria-label')).toBe(trigger(container).title)
 })
 
+it('sums every agent up as the fullest account in use, and shows no share before any is known', () => {
+  const share = (container: ParentNode): string | undefined =>
+    trigger(container).querySelector('.num')?.textContent
+  const { container } = setup([
+    snapshot('c1', 20, 30),
+    snapshot('c2', 5, 5),
+    snapshot('x1', null, 60)
+  ])
+  expect(share(container)).toBe('60%')
+  expect(share(setup([]).container)).toBeUndefined()
+  const blocked = setup([snapshot('c1', 100, 30, RESET), snapshot('c2', 100, 30, RESET)])
+  expect(share(blocked.container)).toBe('100%')
+})
+
 it('marks a low agent with a half badge and a blocked one with a pause badge, side by side', () => {
   const low = setup([snapshot('c1', 85, 92), snapshot('c2', 85, 10)])
   expect(marks(low.container)).toEqual([

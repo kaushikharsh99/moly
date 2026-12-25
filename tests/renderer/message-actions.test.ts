@@ -262,7 +262,6 @@ it.each([
   expect(author?.querySelector('b')?.textContent).toBe(name)
   const logo = author?.querySelector<HTMLElement>('.agent-logo')
   expect(logo?.getAttribute('aria-hidden')).toBe('true')
-  expect(author?.querySelector('.plate')).toBeNull()
 })
 
 it('keeps the footer Copy on the last non-empty text piece', async () => {

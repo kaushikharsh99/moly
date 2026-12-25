@@ -1,3 +1,4 @@
+import { validSidebarWidth } from '../shared/sidebar-width'
 import { DAY_PATTERN } from '../shared/orchestrator/archive'
 import { GOAL_MOVES } from '../shared/orchestrator/goal-move'
 import { HAND_OVER_WAYS } from '../shared/orchestrator/hand-over'
@@ -438,6 +439,7 @@ const SETTINGS: { [K in GeneralSetting]: Check<Exclude<SettingsPatch[K], undefin
     const width = nonNegativeNumber(value, name)
     return width >= MIN_PREVIEW_WIDTH ? width : invalid(name)
   }),
+  sidebarWidth: (value, name) => (validSidebarWidth(value) ? value : invalid(name)),
   switching: (value, name) => {
     const fields = exactRecord(value, name, [
       'thresholdPct',

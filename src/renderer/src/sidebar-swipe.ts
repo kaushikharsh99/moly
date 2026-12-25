@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { sidebarItems } from '../../shared/sidebar-order'
 import type { AppState } from '../../shared/types'
 import { dialogOpen } from './dom'
-import { SIDEBAR_WIDTH } from './rail-width'
+import { DEFAULT_SIDEBAR_WIDTH } from '../../shared/sidebar-width'
 import {
   IDLE_SWIPE,
   RELEASE_DELAY_MS,
@@ -51,7 +51,7 @@ export function useSidebarSwipe(
     }
     const decide = (): void => {
       const { distance, end, start } = swipe.current
-      const width = sidebar.clientWidth || SIDEBAR_WIDTH
+      const width = sidebar.clientWidth || DEFAULT_SIDEBAR_WIDTH
       const next = swipeTarget(index, ids.length, distance, width, end - start)
       setMoving(false)
       if (next === index) {
@@ -68,7 +68,7 @@ export function useSidebarSwipe(
       if (row && row.scrollWidth > row.clientWidth) return
       if (Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return
       event.preventDefault()
-      const width = sidebar.clientWidth || SIDEBAR_WIDTH
+      const width = sidebar.clientWidth || DEFAULT_SIDEBAR_WIDTH
       const delta =
         event.deltaX * (event.deltaMode === 1 ? LINE_HEIGHT : event.deltaMode === 2 ? width : 1)
       const step = swipeStep(swipe.current, delta, Date.now())

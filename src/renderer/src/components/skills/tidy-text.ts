@@ -1,6 +1,6 @@
 import type { AgentKind, SkillPack } from '../../../../shared/types'
 import { sizeLabel } from '../../format'
-import { plural, t, type StringKey } from '../../strings/t'
+import { listNames, plural, t, type StringKey } from '../../strings/t'
 import type { Blocked, TidySuggestion } from './tidy'
 
 const BLOCKED: Record<Blocked, StringKey> = {
@@ -31,7 +31,7 @@ export const packMeta = (pack: SkillPack): string =>
 
 export const unknownUseText = (agents: readonly AgentKind[]): string =>
   t('skills.tidyUnknown', {
-    agents: new Intl.ListFormat('en').format(agents.map((agent) => t(`vendor.${agent}`)))
+    agents: listNames(agents.map((agent) => t(`vendor.${agent}`)))
   })
 
 export function describeSuggestion(suggestion: TidySuggestion): { title: string; why: string } {

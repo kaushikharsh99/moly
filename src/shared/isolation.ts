@@ -1,5 +1,15 @@
-import { lexicalPath, parseCommandLine } from './command-risk'
+import { parseCommandLine } from './command-risk'
+import {
+  isExactPath,
+  isNetworkPath,
+  isWithin,
+  namesPath,
+  pathIn,
+  pathKey,
+  samePath
+} from './path-rules'
 import { commandOf, pathsOf, type AskedCall } from './permissions'
+import type { Platform } from './platform'
 import { escapeRegExp } from './reg-exp'
 
 export type IsolationTarget =
@@ -9,23 +19,25 @@ export type IsolationTarget =
 
 // Built from the targets Claude's deny rules are rendered from, but matched more widely, since for
 // an agent without deny rules of its own this is the only check before a command runs. A command is
-// refused when a pattern, or a folder's or file's path anywhere, matches a simple command read from
-// its program on: the first word past assignments and lead-ins such as `env`, `sudo`, `then` or `{`
-// with their options and option values, a subshell's `(`, a function's definition, or the word
-// after `-exec`. The program is also tried by its file name, and when it holds a parameter (`$s`)
-// as each program its literal text could complete (`${s}urity`), and as each program a pattern
-// names: every one when the line sets that parameter, else those it names. A line the parser
-// cannot read, or one that hands a script to a shell or another interpreter, is matched as text
-// from any position, its parameters completed the same way and its quotes, substitutions and
-// braces turned to spaces. A request's files are refused inside a folder or as the file, and when a
-// path is not absolute: ACP sends absolute paths, so any other cannot be checked.
-export function isolationRefuses(request: AskedCall, targets: IsolationTarget[]): boolean {
-  const patterns = targets.map((target) =>
-    target.kind === 'command' ? target.pattern : `*${target.path}*`
-  )
+// refused when a pattern, or a folder's or file's path anywhere, matches a file it writes to or a
+// simple command read from its program on: the first word past assignments and lead-ins such as
+// `env`, `sudo`, `then` or `{` with their options and option values, a subshell's `(`, a function's
+// definition, or the word after `-exec`. The program is also tried by its file name, and when it
+// holds a parameter (`$s`) as each program its literal text could complete (`${s}urity`), and as
+// each program a pattern names: every one when the line sets that parameter, else those it names. A
+// line the parser cannot read, or one that hands a script to a shell or another interpreter, is
+// matched as text from any position, its parameters completed the same way and its quotes,
+// substitutions and braces turned to spaces. A request's files are refused inside a folder or as the
+// file, and when a path is not exact: ACP sends absolute paths, so any other cannot be checked.
+export function isolationRefuses(
+  request: AskedCall,
+  targets: IsolationTarget[],
+  platform: Platform
+): boolean {
+  if (targets.length === 0) return false
   const asked = commandOf(request)
   if (asked !== null) {
-    const command = withAnsiCDecoded(asked)
+    const command = withDollarQuotesRead(asked)
     const programs = [
       ...new Set(
         targets.flatMap((target) =>
@@ -35,31 +47,46 @@ export function isolationRefuses(request: AskedCall, targets: IsolationTarget[])
         )
       )
     ]
-    const runs = commandRuns(command, programs)
-    const tried =
-      runs ??
-      [command, command.replace(QUOTING, ''), ...completions(command, programs)].map((text) =>
-        text.replace(/[`'"$(){}]/g, ' ')
+    // PowerShell and cmd read a backslash as a separator and escape with ` or ^; Git Bash escapes
+    // with the backslash.
+    const lines =
+      platform === 'windows'
+        ? [command, command.replace(/[`^]/g, '').replaceAll('\\', '/')]
+        : [command]
+    return lines.some((line) => {
+      const runs = commandRuns(line, programs)
+      const joined = line.replaceAll('\\\n', '')
+      const tried =
+        runs ??
+        [joined, joined.replace(QUOTING, ''), ...completions(joined, programs)].map(asPlainText)
+      return targets.some((target) =>
+        tried.some((run) =>
+          target.kind === 'command'
+            ? globMatch(runs ? target.pattern : `*${target.pattern}`, run)
+            : namesPath(run, runs ? target.path : asPlainText(target.path), platform)
+        )
       )
-    return patterns.some((pattern) =>
-      tried.some((run) => globMatch(runs ? pattern : `*${pattern}`, run))
-    )
+    })
   }
-  return pathsOf(request).some((path) => {
-    const resolved = path.startsWith('/') ? lexicalPath(path, '/') : null
-    return resolved === null || targets.some((target) => holds(target, resolved))
-  })
+  return pathsOf(request).some(
+    (path) =>
+      !isExactPath(path, platform) || targets.some((target) => holds(target, path, platform))
+  )
 }
 
-function holds(target: IsolationTarget, path: string): boolean {
-  switch (target.kind) {
-    case 'file':
-      return path === target.path
-    case 'folder':
-      return path === target.path || path.startsWith(`${target.path}/`)
-    case 'command':
-      return false
-  }
+// Quotes, substitutions and braces turned to spaces.
+const asPlainText = (text: string): string => text.replace(/[`'"$(){} \t]+/g, ' ')
+
+export function holds(target: IsolationTarget, path: string, platform: Platform): boolean {
+  if (target.kind === 'command') return false
+  // A share can lead to any folder of this computer.
+  if (isNetworkPath(path, platform))
+    return namesPath(`${pathKey(path, platform)}/`, `${target.path}/`, platform)
+  // The current drive is taken to be the target's.
+  const asked = pathIn(target.path, path, platform)
+  return target.kind === 'file'
+    ? samePath(asked, target.path, platform)
+    : isWithin(asked, target.path, platform)
 }
 
 const listed = (...lists: string[]): string[] => lists.flatMap((list) => list.split(' '))
@@ -83,10 +110,12 @@ const PARAMETER_START = new RegExp(`^\\$${PARAMETER_NAME}`)
 // Set by whoever starts a function or script, so always counted as set.
 const POSITIONAL = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '@', '*']
 
-// `$'…'` written out as the text it stands for, so an escape cannot spell a program.
-function withAnsiCDecoded(line: string): string {
-  return line.replace(/\$'((?:[^'\\]|\\.)*)'/g, (_, body: string) =>
-    body.replace(
+// `$'…'` written as `'…'` with the text it stands for, and `$"…"` as `"…"`, so neither can spell a
+// program.
+function withDollarQuotesRead(line: string): string {
+  const plain = line.replace(/\$(?:\\\n)*"/g, '"')
+  return plain.replace(/\$(?:\\\n)*'((?:[^'\\]|\\.)*)'/g, (_, body: string) => {
+    const text = body.replace(
       /\\(x[0-9a-fA-F]{1,2}|u[0-9a-fA-F]{1,4}|U[0-9a-fA-F]{1,8}|[0-7]{1,3}|.)/g,
       (_escape, code: string) =>
         /^[xuU]./.test(code)
@@ -95,7 +124,8 @@ function withAnsiCDecoded(line: string): string {
             ? String.fromCharCode(parseInt(code, 8))
             : code
     )
-  )
+    return `'${text.replaceAll("'", "'\\''")}'`
+  })
 }
 
 // The word with each `${s:-word}` or `${s:=word}` written as its word, as when `s` is unset.
@@ -152,10 +182,12 @@ const SETS_A_NAME = new RegExp(
 // parameter. A span of parameters alone stands for the programs the line names, or for every one
 // when the line sets a name.
 function completions(line: string, programs: string[]): string[] {
+  if (programs.length === 0) return []
   const standIns =
     SETS_A_NAME.test(line) || new RegExp(`\\$\\{?[${POSITIONAL.join('')}]`).test(line)
       ? programs
       : programs.filter((program) => line.includes(program.split('/').pop() ?? program))
+  const longest = Math.max(...programs.map((program) => program.length))
   const texts: string[] = []
   for (let start = line.indexOf('$'); start >= 0; start = line.indexOf('$', start + 1)) {
     const name = PARAMETER_START.exec(line.slice(start))?.[0]
@@ -166,8 +198,10 @@ function completions(line: string, programs: string[]): string[] {
     for (const end of ends) {
       const to = end + (/^[\w./'"\\-]*/.exec(line.slice(end))?.[0].length ?? 0)
       const word = line.slice(from, to).replace(QUOTING, '')
-      const alone = literalsOf(word).join('') === ''
-      for (const program of alone ? standIns : fittingPrograms(word, programs)) {
+      const literal = literalsOf(word).join('')
+      // A later end only adds to the literal text.
+      if (literal.length > longest) break
+      for (const program of literal === '' ? standIns : fittingPrograms(word, programs)) {
         texts.push(`${line.slice(0, from)}${program}${line.slice(to)}`)
       }
     }
@@ -216,7 +250,7 @@ function commandRuns(line: string, programs: string[]): string[] | null {
     )
   ])
   const named = programs.filter((program) => line.includes(program.split('/').pop() ?? program))
-  const runs: string[] = []
+  const runs = commands.flatMap(({ writes }) => writes)
   for (const { words } of commands) {
     let scanning = true
     let led = false
@@ -251,5 +285,5 @@ function commandRuns(line: string, programs: string[]): string[] | null {
 }
 
 function globMatch(pattern: string, text: string): boolean {
-  return new RegExp(`^${pattern.split('*').map(escapeRegExp).join('.*')}$`, 's').test(text)
+  return new RegExp(`^${pattern.split(/\*+/).map(escapeRegExp).join('.*')}$`, 's').test(text)
 }

@@ -2279,10 +2279,7 @@ export const en = {
   vendor: {
     claude: 'Claude',
     codex: 'Codex',
-    grok: 'Grok',
-    claudePlate: 'CL',
-    codexPlate: 'CX',
-    grokPlate: 'GK'
+    grok: 'Grok'
   },
   status: {
     agentWorking: 'Agent working',
@@ -2376,7 +2373,9 @@ export const en = {
   },
   project: {
     openFolder: 'Open a folder',
+    openFolderHint: 'Work on code that is already on this computer',
     createNew: 'Create a new project',
+    createNewHint: 'Start with an empty folder and a new git repository',
     name: 'Project name',
     shownName: 'Name',
     shownNameLine: 'Shown in Moly only; the folder keeps its name.',
@@ -2470,8 +2469,10 @@ export const en = {
       title: 'The sidebar could not be shown',
       body: 'The rest of Moly keeps working.'
     },
+    resize: 'Resize sidebar',
     boardAll: 'Board · All spaces',
     boardAndSpaces: 'Board and spaces',
+    work: 'Board and chats',
     createSpace: 'Create space…',
     search: 'Search',
     placeNeedsYou: '{name}, needs you',

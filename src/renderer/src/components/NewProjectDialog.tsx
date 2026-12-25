@@ -1,3 +1,4 @@
+import { ChevronRight, FolderOpen, FolderPlus, type LucideIcon } from 'lucide-react'
 import { withTilde } from '../../../shared/home-path'
 import type { Platform } from '../../../shared/platform'
 import { sidebarItems } from '../../../shared/sidebar-order'
@@ -149,11 +150,11 @@ export function NewProjectDialog({
       }}
       closedby={busy ? 'none' : 'any'}
       aria-labelledby={titleId}
-      className="mx-auto mt-[20vh] mb-auto w-[480px] max-w-[calc(100vw-48px)] rounded-[10px] bg-bg text-fg shadow-pop backdrop:bg-scrim"
+      className="mx-auto mt-[20vh] mb-auto w-[480px] max-w-[calc(100vw-48px)] rounded-[16px] bg-bg text-fg shadow-pop backdrop:bg-scrim"
     >
       <form onSubmit={(event) => void submit(event)}>
         <header className="px-4 pt-4">
-          <h2 id={titleId} className="text-[13px] font-semibold">
+          <h2 id={titleId} className="text-[15px] font-semibold">
             {t('sidebar.addProject')}
           </h2>
           {repoPath && (
@@ -163,25 +164,23 @@ export function NewProjectDialog({
             </p>
           )}
         </header>
-        <div className="grid gap-4 px-4 pt-3 pb-4">
+        <div className={`grid ${choosing ? 'gap-2' : 'gap-4'} px-4 pt-3 pb-4`}>
           {choosing && (
             <>
-              <button
-                type="button"
-                className="btn"
+              <ProjectChoice
+                Icon={FolderOpen}
+                title={t('project.openFolder')}
+                hint={t('project.openFolderHint')}
                 disabled={busy}
                 onClick={() => void openFolder()}
-              >
-                {t('project.openFolder')}
-              </button>
-              <button
-                type="button"
-                className="btn"
+              />
+              <ProjectChoice
+                Icon={FolderPlus}
+                title={t('project.createNew')}
+                hint={t('project.createNewHint')}
                 disabled={busy}
                 onClick={() => setCreating(true)}
-              >
-                {t('project.createNew')}
-              </button>
+              />
             </>
           )}
           {creating && (
@@ -256,7 +255,7 @@ export function NewProjectDialog({
             </p>
           )}
         </div>
-        <footer className="flex justify-end gap-2 border-t border-line px-4 py-3">
+        <footer className="flex justify-end gap-2 px-4 pt-1 pb-4">
           <button type="button" className="btn" disabled={busy} onClick={close}>
             {t('common.cancel')}
           </button>
@@ -276,5 +275,42 @@ export function NewProjectDialog({
         </footer>
       </form>
     </dialog>
+  )
+}
+
+function ProjectChoice({
+  Icon,
+  title,
+  hint,
+  disabled,
+  onClick
+}: {
+  Icon: LucideIcon
+  title: string
+  hint: string
+  disabled: boolean
+  onClick: () => void
+}): React.JSX.Element {
+  const id = useId()
+  return (
+    <button
+      type="button"
+      className="choice-card"
+      aria-label={title}
+      aria-describedby={id}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <span className="choice-mark">
+        <Icon aria-hidden="true" />
+      </span>
+      <span className="min-w-0">
+        <span className="block text-[13px] font-medium">{title}</span>
+        <span id={id} className="block text-xs text-muted">
+          {hint}
+        </span>
+      </span>
+      <ChevronRight className="lucide" aria-hidden="true" />
+    </button>
   )
 }

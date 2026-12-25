@@ -11,39 +11,48 @@
 :root,
 [data-theme='light'] {
   color-scheme: light;
-  --frame-neutral: var(--space-9);
+  --frame-neutral: #a2a8d8;
   --frame-mix: #ffffff;
+  /* How strongly the frame's two glows, taken from its color, show. */
+  --glow: 7%;
   --frame-shadow: 0 6px 24px rgb(0 0 0 / 8%);
+  --glass: linear-gradient(160deg, rgb(255 255 255 / 90%), rgb(228 230 244 / 55%));
+  --glass-edge: rgb(20 22 43 / 8%);
+  --glass-shadow: inset 0 1px 0 #ffffff, 0 6px 16px rgb(20 22 43 / 9%);
   --bg: #ffffff;
-  --bg-side: #f6f6f6;
-  --bg-well: #f4f4f4;
+  --canvas: #f5f5fb;
+  --surface: #ffffff;
+  --segment: #ffffff;
+  --surface-shadow: 0 0 0 1px rgb(24 28 90 / 6%), 0 1px 3px rgb(24 28 90 / 6%);
+  --bg-side: #f6f6fb;
+  --bg-well: #f3f4fa;
   --control: #ffffff;
-  --line: #e5e5e5;
-  --line-strong: #d4d4d4;
-  --fill: rgba(0, 0, 0, 0.04);
-  --fill-2: rgba(0, 0, 0, 0.065);
+  --line: #e4e5ee;
+  --line-strong: #d1d3e2;
+  --fill: rgba(24, 28, 90, 0.05);
+  --fill-2: rgba(24, 28, 90, 0.08);
   /* Maximum space-color shares at 1% precision that keep glyph contrast at 3:1. */
-  --space-glyph-0: 67%;
-  --space-glyph-1: 67%;
-  --space-glyph-2: 68%;
-  --space-glyph-3: 64%;
-  --space-glyph-4: 72%;
-  --space-glyph-5: 61%;
-  --space-glyph-6: 59%;
-  --space-glyph-7: 58%;
-  --space-glyph-8: 61%;
-  --space-glyph-9: 63%;
-  --fg: #171717;
-  --fg-2: #3d3d3d;
-  --muted: #6b6b6b;
-  --faint: #a3a3a3;
-  --scroll-thumb: #8a8a8a;
-  --accent: #2f6bdc;
-  --accent-press: #285dc2;
-  --accent-ink: #2f6bdc;
+  --space-glyph-0: 100%;
+  --space-glyph-1: 100%;
+  --space-glyph-2: 100%;
+  --space-glyph-3: 97%;
+  --space-glyph-4: 99%;
+  --space-glyph-5: 88%;
+  --space-glyph-6: 90%;
+  --space-glyph-7: 92%;
+  --space-glyph-8: 94%;
+  --space-glyph-9: 100%;
+  --fg: #14162b;
+  --fg-2: #383b54;
+  --muted: #63677f;
+  --faint: #9ea1b8;
+  --scroll-thumb: #878aa2;
+  --accent: #4653e3;
+  --accent-press: #3843c9;
+  --accent-ink: #4653e3;
   --on-accent: #ffffff;
-  --sel: rgba(47, 107, 220, 0.11);
-  --focus: rgba(47, 107, 220, 0.5);
+  --sel: rgba(70, 83, 227, 0.12);
+  --focus: rgba(70, 83, 227, 0.5);
   --st-wait: #e36d0b;
   --st-wait-ink: #9a4708;
   --st-error: #d93a3f;
@@ -55,59 +64,67 @@
   --badge-ink: #1a1a1a;
   --add: #1f7f48;
   --del: #c4323a;
-  --space-0: #5b84b5;
-  --space-1: #6f7fbf;
-  --space-2: #8a74c4;
-  --space-3: #ad7884;
-  --space-4: #b5655f;
-  --space-5: #c47a4e;
-  --space-6: #a38f5f;
-  --space-7: #6b9c7f;
-  --space-8: #5d969c;
-  --space-9: #7e8a98;
+  --space-0: #2f6fed;
+  --space-1: #5458e8;
+  --space-2: #9047e6;
+  --space-3: #d93a80;
+  --space-4: #dc3b3b;
+  --space-5: #d9600f;
+  --space-6: #a8790a;
+  --space-7: #1f9150;
+  --space-8: #0c8a90;
+  --space-9: #64748b;
   --scrim: rgba(0, 0, 0, 0.28);
-  --pop-shadow: 0 10px 30px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08);
-  --menubar: rgba(246, 246, 246, 0.86);
-  --menu: rgba(250, 250, 250, 0.96);
+  --pop-shadow: 0 14px 36px rgba(20, 24, 80, 0.16), 0 2px 8px rgba(20, 24, 80, 0.07);
+  --menubar: rgba(246, 246, 251, 0.86);
+  --menu: rgba(250, 250, 253, 0.96);
 }
 
 [data-theme='mono'],
 [data-theme='aurora'],
 [data-theme='dark'] {
   color-scheme: dark;
-  --frame-neutral: var(--space-9);
-  --frame-mix: #15171c;
+  --frame-neutral: #4c52b8;
+  --frame-mix: #10122a;
+  --glow: 10%;
   --frame-shadow: 0 6px 24px rgb(0 0 0 / 8%);
-  --bg: #141414;
-  --bg-side: #0a0a0a;
-  --bg-well: #1c1c1c;
-  --control: #262626;
+  --glass: linear-gradient(160deg, rgb(255 255 255 / 16%), rgb(255 255 255 / 4%));
+  --glass-edge: rgb(255 255 255 / 10%);
+  --glass-shadow: inset 0 1px 0 rgb(255 255 255 / 18%), 0 6px 18px rgb(0 0 0 / 35%);
+  --bg: #12131f;
+  --canvas: #12131f;
+  --surface: #1b1d2d;
+  --segment: color-mix(in srgb, var(--bg), var(--fg) 28%);
+  --surface-shadow: inset 0 0 0 1px rgb(255 255 255 / 6%);
+  --bg-side: #0a0b15;
+  --bg-well: #191b2a;
+  --control: #25283b;
   --line: rgba(255, 255, 255, 0.08);
   --line-strong: rgba(255, 255, 255, 0.13);
-  --fill: rgba(255, 255, 255, 0.05);
-  --fill-2: rgba(255, 255, 255, 0.085);
+  --fill: rgba(255, 255, 255, 0.065);
+  --fill-2: rgba(255, 255, 255, 0.1);
   /* Maximum space-color shares at 1% precision that keep glyph contrast at 3:1. */
-  --space-glyph-0: 52%;
-  --space-glyph-1: 53%;
-  --space-glyph-2: 52%;
-  --space-glyph-3: 55%;
-  --space-glyph-4: 49%;
-  --space-glyph-5: 57%;
-  --space-glyph-6: 62%;
-  --space-glyph-7: 62%;
-  --space-glyph-8: 59%;
-  --space-glyph-9: 57%;
-  --fg: #ededed;
-  --fg-2: #cfcfcf;
-  --muted: #9b9b9b;
-  --faint: #5c5c5c;
-  --scroll-thumb: #6e6e6e;
-  --accent: #2f6bdc;
-  --accent-press: #3a76e6;
-  --accent-ink: #78a3f4;
+  --space-glyph-0: 82%;
+  --space-glyph-1: 75%;
+  --space-glyph-2: 77%;
+  --space-glyph-3: 82%;
+  --space-glyph-4: 80%;
+  --space-glyph-5: 95%;
+  --space-glyph-6: 93%;
+  --space-glyph-7: 90%;
+  --space-glyph-8: 87%;
+  --space-glyph-9: 82%;
+  --fg: #ecedf7;
+  --fg-2: #cdd0e4;
+  --muted: #9a9eb8;
+  --faint: #5c607a;
+  --scroll-thumb: #6c708b;
+  --accent: #5662ee;
+  --accent-press: #6571f6;
+  --accent-ink: #9ba6ff;
   --on-accent: #ffffff;
-  --sel: rgba(94, 145, 240, 0.17);
-  --focus: rgba(120, 163, 244, 0.6);
+  --sel: rgba(122, 134, 255, 0.18);
+  --focus: rgba(155, 166, 255, 0.6);
   --st-wait: #f08a2c;
   --st-wait-ink: #f5a55c;
   --st-error: #f0565b;
@@ -121,12 +138,14 @@
   --del: #f26b6f;
   --scrim: rgba(0, 0, 0, 0.55);
   --pop-shadow: 0 10px 30px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.08);
-  --menubar: rgba(28, 28, 28, 0.86);
-  --menu: rgba(38, 38, 38, 0.96);
+  --menubar: rgba(26, 28, 44, 0.86);
+  --menu: rgba(35, 38, 58, 0.96);
 }
 
 [data-theme='aurora'] {
   --bg: #101522;
+  --canvas: #101522;
+  --surface: #18213a;
   --bg-side: #10182b;
   --bg-well: #192236;
   --control: #222e46;
@@ -153,13 +172,17 @@
 
 [data-theme='mono'] {
   --bg: #000000;
+  --canvas: #000000;
+  --surface: #161616;
+  --surface-shadow: inset 0 0 0 1px rgb(255 255 255 / 10%);
   --bg-side: #080808;
   --bg-well: #121212;
   --control: #202020;
   --fg: #f5f5f5;
   --fg-2: #dedede;
   --muted: #ababab;
-  --faint: #787878;
+  --faint: #858585;
+  --scroll-thumb: #757575;
   --line: #242424;
   --line-strong: #424242;
   --frame-mix: #060606;
@@ -172,10 +195,12 @@
   --st-wait: #dddddd;
   --st-wait-ink: #ffffff;
   --st-error: #ffffff;
-  --st-paused: #bcbcbc;
+  --st-paused: #f5f5f5;
   --st-done: #aaaaaa;
   --add: #eeeeee;
   --del: #bcbcbc;
+  --pop-shadow: 0 10px 30px rgb(0 0 0 / 60%), 0 0 0 1px rgb(255 255 255 / 16%);
+  --menu: rgba(38, 38, 38, 0.96);
   --space-0: #eeeeee;
   --space-1: #747474;
   --space-2: #c8c8c8;
@@ -188,10 +213,24 @@
   --space-9: #aaaaaa;
 }
 
+:root,
+[data-theme] {
+  --fill-3: color-mix(in srgb, var(--fill-2), var(--fg) 6%);
+}
+
 :is([data-theme='mono'], [data-theme='aurora']) .toggle:not([aria-checked='true'])::after {
   background: var(--muted);
 }
 
 :root[data-theme='mono'] .window-frame {
   background: linear-gradient(150deg, var(--frame-mix), #161616);
+}
+
+/* On black a shadow does not lift a dialog off the page, so its background does. */
+:root[data-theme='mono'] dialog {
+  --bg: var(--surface);
+}
+
+:root[data-theme='mono'] .composer:has(textarea:focus) {
+  border-color: var(--muted);
 }

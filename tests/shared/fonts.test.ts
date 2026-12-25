@@ -21,6 +21,6 @@ it('writes font stacks only in the theme', () => {
   }
 })
 
-it('defines the scrollbar thumb in both themes', () => {
-  expect(theme.match(/--scroll-thumb: #[0-9a-f]{6};/g)).toHaveLength(2)
+it('defines the scrollbar thumb for light, dark and mono', () => {
+  expect(theme.match(/--scroll-thumb: #[0-9a-f]{6};/g)).toHaveLength(3)
 })

@@ -129,3 +129,8 @@ it('the sidebar field keeps its own padding and row ring', () => {
     /outline: 2px solid var\(--focus\);/
   )
 })
+
+it('puts the sidebar button after the title, whose drag area would swallow its clicks', () => {
+  const source = readFileSync('src/renderer/src/components/TitleBar.tsx', 'utf8')
+  expect(source.indexOf('onClick={toggleSidebar}')).toBeGreaterThan(source.indexOf('working-title'))
+})

@@ -22,6 +22,11 @@ export function isDeviceNamespace(path: string, platform: Platform): boolean {
   return platform === 'windows' && DEVICE_NAMESPACE.test(path)
 }
 
+/** A path on another computer, or on a share of this one. */
+export function isNetworkPath(path: string, platform: Platform): boolean {
+  return platform === 'windows' && /^[\\/]{2}/.test(path)
+}
+
 function pathSegments(path: string, platform: Platform): string[] {
   return path.split(separators(platform)).filter((segment) => segment !== '')
 }
@@ -72,6 +77,38 @@ export function samePath(a: string, b: string, platform: Platform): boolean {
   return pathKey(a, platform) === pathKey(b, platform)
 }
 
+/** Whether `path` can be checked by its text: absolute (on windows also \a, on the current drive), in no
+ *  refused namespace, and on windows with no name Win32 would open as another one. An 8.3 short name still
+ *  passes: only the disk can resolve it. */
+export function isExactPath(path: string, platform: Platform): boolean {
+  if (platform === 'mac') return path.startsWith('/')
+  const drive = /^(?:[A-Za-z]:)?(?=[\\/])/.exec(path)?.[0]
+  if (drive === undefined || isDeviceNamespace(path, platform)) return false
+  const segments = resolveDots(pathSegments(path.slice(drive.length), platform))
+  return !segments.some(isWin32Alias)
+}
+
+/** A path an agent names while it works in `folder`, made absolute. On windows it can also be Git Bash's /c/a for
+ *  C:\a, or \a on the folder's drive. */
+export function pathIn(folder: string, path: string, platform: Platform): string {
+  const absolute = platform === 'windows' ? /^(?:[A-Za-z]:|[\\/])/ : /^\//
+  if (!absolute.test(path)) return `${folder}/${path}`
+  if (platform === 'mac') return path
+  return path
+    .replace(/^\/([A-Za-z])(?=\/|$)/, '$1:/')
+    .replace(/^[\\/](?![\\/])/, `${folder.slice(0, 2)}/`)
+}
+
+/** Whether a text holds the absolute `path`, with separators repeated or not. windows: in any case, with either
+ *  separator, and whatever stands for the drive: C:, Git Bash's /c, a share such as \\localhost\C$, or nothing. */
+export function namesPath(text: string, path: string, platform: Platform): boolean {
+  const spelled = (written: string): string =>
+    fold(written, platform).replace(platform === 'windows' ? /[\\/]+/g : /\/+/g, '/')
+  return spelled(text).includes(
+    spelled(platform === 'windows' ? path.replace(/^[A-Za-z]:/, '') : path)
+  )
+}
+
 /** The segments of `path` below `root`, in `path`'s own spelling; null when outside or not comparable. */
 function segmentsBelow(path: string, root: string, platform: Platform): string[] | null {
   const inner = parseAbsolute(path, platform)
@@ -108,11 +145,16 @@ export function isGitSegment(segment: string, platform: Platform): boolean {
   return name === '.git' || SHORT_GIT_NAME.test(name)
 }
 
+/** A name Win32 would open as another one: a stream after ':', or the name without its trailing dots and spaces. */
+function isWin32Alias(segment: string): boolean {
+  return segment.includes(':') || /[. ]$/.test(segment)
+}
+
 /** A name Moly refuses to create or open inside a worktree: empty, '..', a `.git` name, or on windows a name
- *  Win32 would open as another one (a stream after ':', or the name without its trailing dots and spaces). */
+ *  Win32 would open as another one. */
 export function isUnsafeSegment(segment: string, platform: Platform): boolean {
   if (segment === '' || segment === '..' || isGitSegment(segment, platform)) return true
-  return platform === 'windows' && (segment.includes(':') || /[. ]$/.test(segment))
+  return platform === 'windows' && isWin32Alias(segment)
 }
 
 export function hasGitSegment(path: string, platform: Platform): boolean {

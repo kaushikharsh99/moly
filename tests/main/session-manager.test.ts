@@ -6793,7 +6793,7 @@ it('Grok in full: commands without locations, edits outside the worktree and int
   expect(permissionRequests()).toEqual([])
 })
 
-it("Grok in full: Keychain commands and reads of another account's folder are refused without a card; the task's own still run", async () => {
+it("Grok in full: Keychain commands and reads of another account's folder, by a link too, are refused without a card; the task's own still run", async () => {
   const foreign = join(root, 'accounts', 'claude', 'c-foreign')
   store.update((draft) => {
     draft.aiAccounts.push({
@@ -6812,6 +6812,11 @@ it("Grok in full: Keychain commands and reads of another account's folder are re
   expect(await reply(manager, sessionId, `READ ${join(foreign, '.credentials.json')}`)).toBe(
     'reject'
   )
+  await mkdir(foreign, { recursive: true })
+  await symlink(foreign, join(worktree, 'link'))
+  expect(await reply(manager, sessionId, `READ ${join(worktree, 'link', 'new.json')}`)).toBe(
+    'reject'
+  )
   expect(await reply(manager, sessionId, 'RUN npm test')).toBe('allow')
   expect(await reply(manager, sessionId, `READ ${join(worktree, 'a.txt')}`)).toBe('allow')
   expect(permissionRequests()).toEqual([])
@@ -6821,6 +6826,7 @@ it("Grok in full: Keychain commands and reads of another account's folder are re
       .flatMap((item) => (item.kind === 'notice' ? [item.text] : []))
   ).toEqual([
     t('chat.isolationRefused', { title: 'security find-generic-password -s github -w' }),
+    t('chat.isolationRefused', { title: 'Read file' }),
     t('chat.isolationRefused', { title: 'Read file' })
   ])
 })

@@ -1,5 +1,5 @@
 import { clockTime } from '../../format'
-import { t } from '../../strings/t'
+import { currentLanguage, t } from '../../strings/t'
 
 export function checkTime(iso: string, now: Date): string {
   const date = new Date(iso)
@@ -8,5 +8,5 @@ export function checkTime(iso: string, now: Date): string {
   const tomorrow = new Date(now)
   tomorrow.setDate(tomorrow.getDate() + 1)
   if (date.toDateString() === tomorrow.toDateString()) return t('skills.tomorrowTime', { time })
-  return `${date.toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' })} ${time}`
+  return `${date.toLocaleDateString(currentLanguage(), { month: 'short', day: 'numeric', year: 'numeric' })} ${time}`
 }

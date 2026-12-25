@@ -26,6 +26,7 @@ import {
   useMoly
 } from '../store'
 import { t } from '../strings/t'
+import { OrchestratorIcon } from './OrchestratorIcon'
 import { TaskLinkContext, type TaskLinks } from '../task-links'
 import { AutopilotStops } from './AutopilotStops'
 import { LidGlyph } from './LidGlyph'
@@ -95,7 +96,12 @@ export function OrchestratorPage({
             lines={lines}
             archivedDays={archivedDays}
             empty={
-              <p className="pt-16 text-center text-[13px] text-muted">{t('orchestrator.empty')}</p>
+              <div className="grid justify-items-center gap-2 pt-16 text-center text-[13px] text-muted">
+                <span className="empty-icon" aria-hidden="true">
+                  <OrchestratorIcon />
+                </span>
+                <p>{t('orchestrator.empty')}</p>
+              </div>
             }
             placeholder={t(
               orchestrator?.goals.length ? 'orchestrator.placeholder' : 'orchestrator.empty'

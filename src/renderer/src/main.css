@@ -6,6 +6,11 @@
 @import './star.css';
 @config '../../../tailwind.config.js';
 
+@theme {
+  --radius-md: 8px;
+  --radius-lg: 12px;
+}
+
 /* Registered as a color so the window frame can transition between spaces. */
 @property --space-color {
   syntax: '<color>';
@@ -29,6 +34,29 @@
   }
   button {
     cursor: default;
+    transition:
+      background-color 140ms var(--ease),
+      border-color 140ms var(--ease),
+      color 140ms var(--ease),
+      opacity 140ms var(--ease);
+  }
+  /* Controls and window chrome are not text to select; chats, errors and paths are. */
+  button,
+  label,
+  legend,
+  nav,
+  [role='menu'],
+  [role='tablist'] {
+    user-select: none;
+  }
+  button .lucide {
+    transition: rotate 200ms var(--ease);
+  }
+  dialog[open] {
+    animation: pop-in 260ms var(--spring);
+  }
+  dialog[open]::backdrop {
+    animation: fadein 200ms var(--ease);
   }
   /* scrollbar-color inherits; scrollbar-width does not, hence the *. macOS overlays its own bars. */
   :root[data-platform='windows'] {
@@ -57,6 +85,8 @@
 @layer components {
   .title-bar {
     -webkit-app-region: drag;
+    user-select: none;
+    padding-top: 8px;
   }
   .title-bar button,
   .title-bar input,
@@ -103,18 +133,18 @@
     gap: 6px;
     width: 168px;
     height: 26px;
-    padding: 0 6px 0 8px;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--bg);
+    padding: 0 9px 0 9px;
+    border: 1px solid transparent;
+    border-radius: 13px;
+    background: var(--fill-2);
     color: var(--muted);
     font-size: 12px;
     font-weight: 400;
     flex: none;
-    transition: border-color 140ms var(--ease);
+    transition: background-color 140ms var(--ease);
   }
   .search:hover {
-    border-color: var(--line-strong);
+    background: var(--fill-3);
   }
   .search svg {
     width: 14px;
@@ -173,7 +203,7 @@
     border-top-left-radius: 0;
     border-bottom-left-radius: 0;
     border-left-width: 0;
-    padding: 0 4px;
+    padding: 0 7px 0 4px;
   }
   .split > .btn-primary + .btn-primary {
     border-left: 1px solid color-mix(in srgb, var(--on-accent) 30%, transparent);
@@ -182,19 +212,28 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    height: 24px;
-    padding: 0 8px;
-    border: 1px solid var(--line-strong);
-    border-radius: 6px;
-    background: var(--control);
+    height: 26px;
+    padding: 0 11px;
+    border: 1px solid transparent;
+    border-radius: 13px;
+    background: var(--fill-2);
     color: var(--fg);
     font-size: 12px;
     font-weight: 500;
     white-space: nowrap;
-    transition: background-color 140ms var(--ease);
+    transition:
+      background-color 140ms var(--ease),
+      transform 200ms var(--ease);
   }
   .btn:hover {
-    background: color-mix(in srgb, var(--control), var(--fg) 5%);
+    background: var(--fill-3);
+  }
+  /* A menu is placed by its trigger's box, so a trigger keeps its size. */
+  .btn:active:not([aria-haspopup]) {
+    transform: scale(0.97);
+  }
+  .btn[aria-expanded='true'] {
+    background: var(--fill-3);
   }
   .btn:disabled {
     opacity: 0.5;
@@ -227,8 +266,9 @@
     color: var(--on-accent);
   }
   .btn-lg {
-    height: 26px;
-    padding: 0 10px;
+    height: 30px;
+    padding: 0 14px;
+    border-radius: 15px;
   }
   .btn-ghost {
     border-color: transparent;
@@ -236,7 +276,7 @@
     color: var(--muted);
   }
   .btn-ghost:hover {
-    background: var(--fill);
+    background: var(--fill-2);
     color: var(--fg);
   }
   .btn kbd {
@@ -248,7 +288,7 @@
     padding: 0 3px;
     border: 1px solid var(--line-strong);
     border-radius: 4px;
-    color: var(--muted);
+    color: var(--fg-2);
     font: 11px/1 var(--font-mono);
   }
   .btn-primary kbd {
@@ -306,13 +346,18 @@
     align-items: center;
     justify-content: center;
     flex: none;
-    border-radius: 6px;
-    transition: background-color 140ms var(--ease);
+    border-radius: 8px;
+    transition:
+      background-color 140ms var(--ease),
+      transform 200ms var(--ease);
   }
   .icon-btn:hover,
   .icon-btn[aria-expanded='true'],
   .icon-btn[aria-pressed='true'] {
-    background: var(--fill);
+    background: var(--fill-2);
+  }
+  .icon-btn:active:not([aria-haspopup]) {
+    transform: scale(0.9);
   }
   .icon-btn:disabled {
     opacity: 0.5;
@@ -404,33 +449,18 @@
     mask-repeat: no-repeat;
     mask-position: center;
   }
-  .plate {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex: none;
-    width: 18px;
-    height: 14px;
-    border-radius: 3px;
-    background: var(--fill-2);
-    color: var(--fg-2);
-    font-size: 8px;
-    font-weight: 600;
-    line-height: 1;
-    letter-spacing: 0.04em;
-  }
   .bar {
     position: relative;
     display: block;
-    height: 4px;
-    border-radius: 2px;
+    height: 5px;
+    border-radius: 3px;
     background: var(--fill-2);
   }
   .bar > span {
     position: absolute;
     inset: 0 auto 0 0;
-    border-radius: 2px;
-    background: var(--muted);
+    border-radius: 3px;
+    background: var(--accent);
   }
   .bar.warn > span {
     background: var(--st-paused);
@@ -443,6 +473,12 @@
     animation: spin 1.1s linear infinite;
   }
 
+  .title-bar .btn {
+    padding-inline: 8px;
+  }
+  .title-bar .split > .btn + .btn {
+    padding-inline: 4px 6px;
+  }
   .title-bar h1 {
     font-size: 13px;
     font-weight: 600;
@@ -458,10 +494,14 @@
   /* A row opens its target through this overlay; its own actions sit above it. */
   .row {
     position: relative;
-    transition: background-color 120ms var(--ease);
+    transition: background-color 140ms var(--ease);
   }
-  .row:hover {
-    background: var(--fill);
+  .row:hover,
+  .side-row:is(button, .group):hover {
+    background: var(--fill-2);
+  }
+  .row:active {
+    background: var(--fill-3);
   }
   .row-open {
     position: absolute;
@@ -473,6 +513,7 @@
   }
   .row-acts {
     position: relative;
+    transition: opacity 140ms var(--ease);
     z-index: 1;
     display: flex;
     gap: 6px;
@@ -525,11 +566,13 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    height: 28px;
-    margin: 0 8px;
+    height: 30px;
+    /* Keeps the hovered and the selected row apart, also when one is nested under the other. */
+    margin: 0 8px 2px;
     padding: 0 8px;
-    border-radius: 6px;
+    border-radius: 8px;
     white-space: nowrap;
+    transition: background-color 140ms var(--ease);
   }
   .side-row.is-selected {
     background: var(--sel);
@@ -546,20 +589,26 @@
   }
   .rail-item {
     position: relative;
-    width: 44px;
-    height: 44px;
+    width: 36px;
+    height: 36px;
     display: grid;
     place-items: center;
-    border-radius: 6px;
+    border-radius: 9px;
+    transition:
+      background-color 140ms var(--ease),
+      scale 200ms var(--ease);
     flex: none;
   }
   .rail-item > .lucide,
   .rail-item > .space-glyph {
-    width: 22px;
-    height: 22px;
+    width: 18px;
+    height: 18px;
+  }
+  .rail-item:active {
+    scale: 0.92;
   }
   .rail-item:hover {
-    background: var(--fill);
+    background: var(--fill-2);
   }
   .rail-item.is-selected {
     background: var(--sel);
@@ -591,12 +640,124 @@
   .pop {
     position: absolute;
     z-index: 90;
-    padding: 4px;
-    background: var(--bg);
+    padding: 5px;
+    background: var(--surface);
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: 12px;
     box-shadow: var(--pop-shadow);
-    animation: fadein 120ms var(--ease);
+    transform-origin: top;
+    animation: pop-in 200ms var(--spring);
+  }
+  .pop.left-0 {
+    transform-origin: top left;
+  }
+  .pop.right-0 {
+    transform-origin: top right;
+  }
+  .pop.bottom-full {
+    transform-origin: bottom;
+  }
+  .choice-card {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr) 16px;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    border-radius: 12px;
+    background: var(--fill);
+    text-align: left;
+  }
+  .choice-card:hover {
+    background: var(--fill-2);
+  }
+  .choice-card:active {
+    background: var(--fill-3);
+  }
+  .choice-card:disabled {
+    opacity: 0.5;
+  }
+  .choice-card > .lucide {
+    width: 16px;
+    height: 16px;
+    color: var(--muted);
+    transition: translate 200ms var(--ease);
+  }
+  .choice-card:hover > .lucide {
+    translate: 2px;
+  }
+  .choice-mark,
+  .empty-icon,
+  .space-tile {
+    border: 1px solid var(--glass-edge);
+    background: var(--glass);
+    box-shadow: var(--glass-shadow);
+    color: var(--fg-2);
+    backdrop-filter: blur(12px);
+  }
+  .choice-mark {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+  }
+  .choice-mark.small {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+  }
+  .choice-mark > .agent-logo {
+    width: 16px;
+    height: 16px;
+  }
+  .option-card {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 36px;
+    padding: 6px 10px;
+    border-radius: 10px;
+    background: var(--fill);
+    font-size: 13px;
+    text-align: left;
+  }
+  .option-card:has(> .choice-mark) {
+    padding: 8px;
+    border-radius: 12px;
+  }
+  .option-card:hover {
+    background: var(--fill-2);
+  }
+  .option-card[aria-checked='true'] {
+    background: var(--sel);
+    box-shadow: inset 0 0 0 1.5px var(--accent);
+  }
+  .option-card[aria-checked='true'] > .lucide {
+    color: var(--accent-ink);
+  }
+  .option-card:disabled {
+    opacity: 0.5;
+  }
+  .choice-mark > svg {
+    color: inherit;
+    width: 20px;
+    height: 20px;
+    stroke-width: 1.7;
+  }
+  .empty-icon {
+    display: grid;
+    place-items: center;
+    width: 56px;
+    height: 56px;
+    margin-bottom: 6px;
+    border-radius: 16px;
+    animation: pop-in 360ms var(--spring);
+  }
+  .empty-icon > svg {
+    color: inherit;
+    width: 26px;
+    height: 26px;
+    stroke-width: 1.6;
   }
   .chat-pane {
     anchor-name: --chat;
@@ -821,7 +982,7 @@
     width: 100%;
     min-height: 28px;
     padding: 5px 8px;
-    border-radius: 4px;
+    border-radius: 7px;
     text-align: left;
   }
   .new-session-alternative {
@@ -829,27 +990,49 @@
     font-size: 11px;
   }
   .menu-item:hover:not(:disabled, [aria-disabled='true']) {
-    background: var(--fill);
+    background: var(--fill-2);
   }
   .menu-item:disabled,
-  .menu-item[aria-disabled='true'] {
+  .menu-item[aria-disabled='true'] > * {
     opacity: 0.5;
   }
   .seg {
+    position: relative;
     display: inline-flex;
     height: 26px;
     padding: 2px;
     gap: 2px;
-    border-radius: 6px;
+    border-radius: 13px;
     background: var(--fill-2);
   }
   .seg > button {
+    position: relative;
+    z-index: 1;
     height: 22px;
-    padding: 0 8px;
-    border-radius: 4px;
+    padding: 0 10px;
+    border-radius: 11px;
     color: var(--muted);
     font-size: 12px;
     font-weight: 500;
+  }
+  .seg.fill {
+    display: flex;
+    height: 32px;
+    border-radius: 16px;
+  }
+  .seg.fill > button {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 28px;
+    border-radius: 14px;
+  }
+  .seg.fill > button > .lucide {
+    width: 14px;
+    height: 14px;
+    color: inherit;
   }
   .seg.icons > button {
     display: inline-flex;
@@ -860,37 +1043,74 @@
   }
   .seg > button[aria-pressed='true'],
   .seg > button[aria-selected='true'] {
-    background: var(--control);
+    background: var(--segment);
     color: var(--fg);
-    box-shadow: 0 0 0 1px var(--line-strong);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 12%);
+  }
+  .seg > button:hover {
+    color: var(--fg);
+  }
+  /* With one choice made, a thumb slides to it; days of the week can hold several. */
+  .seg:has(> :is([aria-pressed='true'], [aria-selected='true'])):not(
+      :has(> [aria-pressed='true'] ~ [aria-pressed='true'])
+    ) {
+    anchor-scope: --seg-choice;
+  }
+  .seg:has(> :is([aria-pressed='true'], [aria-selected='true'])):not(
+      :has(> [aria-pressed='true'] ~ [aria-pressed='true'])
+    )::before {
+    content: '';
+    position: absolute;
+    position-anchor: --seg-choice;
+    inset: anchor(top) anchor(right) anchor(bottom) anchor(left);
+    border-radius: 11px;
+    background: var(--segment);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 12%);
+    transition: inset 260ms var(--spring);
+  }
+  .seg:not(:has(> [aria-pressed='true'] ~ [aria-pressed='true']))
+    > button:is([aria-pressed='true'], [aria-selected='true']) {
+    anchor-name: --seg-choice;
+    background: none;
+    box-shadow: none;
   }
   .toggle {
     position: relative;
-    width: 28px;
-    height: 16px;
+    width: 34px;
+    height: 20px;
     flex: none;
-    border-radius: 8px;
-    background: var(--fill-2);
-    box-shadow: inset 0 0 0 1px var(--line-strong);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--fg) 20%, transparent);
+    transition: background-color 200ms var(--ease);
   }
   .toggle::after {
     content: '';
     position: absolute;
     top: 2px;
     left: 2px;
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
+    width: 18px;
+    height: 16px;
+    border-radius: 8px;
     background: var(--on-accent);
     box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
-    transition: transform 140ms var(--ease);
+    transition:
+      transform 280ms var(--spring),
+      width 160ms var(--ease);
   }
   .toggle[aria-checked='true'] {
     background: var(--accent);
-    box-shadow: none;
   }
   .toggle[aria-checked='true']::after {
     transform: translateX(12px);
+  }
+  .toggle:hover {
+    filter: brightness(1.06);
+  }
+  .toggle:active::after {
+    width: 21px;
+  }
+  .toggle[aria-checked='true']:active::after {
+    transform: translateX(9px);
   }
   .toggle:disabled {
     opacity: 0.4;
@@ -898,7 +1118,7 @@
 
   .chip {
     padding: 1px 6px;
-    border-radius: 4px;
+    border-radius: 6px;
     background: var(--fill-2);
     color: var(--fg-2);
     font-size: 11px;
@@ -906,8 +1126,8 @@
 
   .qc {
     overflow: hidden;
-    border: 1px solid var(--line-strong);
-    border-radius: 6px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
     background: var(--bg);
     font-size: 13px;
   }
@@ -1023,9 +1243,9 @@
   }
 
   .card {
-    border: 1px solid var(--line-strong);
-    border-radius: 6px;
-    background: var(--bg);
+    border-radius: 12px;
+    background: var(--surface);
+    box-shadow: var(--surface-shadow);
   }
 
   /* A question or permission on the Board. */
@@ -1034,8 +1254,10 @@
   .ask {
     --ask-indent: 22px;
     padding: 11px;
-    border: 1px solid var(--line-strong);
-    border-radius: 6px;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    background: var(--surface);
+    box-shadow: var(--surface-shadow);
   }
   .ask:focus-visible {
     outline: 2px solid var(--focus);
@@ -1050,10 +1272,10 @@
     min-width: 200px;
     align-items: center;
     gap: 6px;
-    height: 24px;
-    padding: 0 2px 0 8px;
+    height: 26px;
+    padding: 0 3px 0 10px;
     border: 1px solid var(--line-strong);
-    border-radius: 6px;
+    border-radius: 13px;
     background: var(--control);
     transition:
       border-color 120ms var(--ease),
@@ -1176,9 +1398,11 @@
   }
   .composer {
     border: 1px solid var(--line-strong);
-    border-radius: 6px;
+    border-radius: 14px;
     background: var(--bg);
-    transition: border-color 140ms var(--ease);
+    transition:
+      border-color 140ms var(--ease),
+      box-shadow 140ms var(--ease);
   }
   .composer:has(textarea:focus) {
     border-color: var(--accent);
@@ -1214,12 +1438,18 @@
     width: 100%;
     height: 28px;
     padding: 0 8px;
-    border: 1px solid var(--line-strong);
-    border-radius: 6px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
     background: var(--control);
     color: var(--fg);
     font-size: 13px;
     font-weight: 400;
+    transition:
+      border-color 140ms var(--ease),
+      box-shadow 140ms var(--ease);
+  }
+  .input:hover {
+    border-color: var(--line-strong);
   }
   .input:focus {
     outline: none;
@@ -1242,6 +1472,15 @@
 
 :root {
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --spring: linear(0, 0.18 8%, 0.55 20%, 0.86 33%, 1.01 46%, 1.03 56%, 1.01 72%, 1);
+}
+
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 200ms;
 }
 
 @keyframes blink {
@@ -1269,6 +1508,13 @@
 @keyframes fadein {
   from {
     opacity: 0;
+  }
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
   }
 }
 
@@ -1368,21 +1614,30 @@
   .window-frame {
     background:
       radial-gradient(
+        420px 360px at 0 100%,
+        oklch(from var(--space-color) l c calc(h - 50) / var(--glow)),
+        transparent
+      ),
+      radial-gradient(
+        420px 420px at 260px 62%,
+        oklch(from var(--space-color) l c calc(h + 35) / var(--glow)),
+        transparent
+      ),
+      radial-gradient(
         900px 600px at 0 0,
-        color-mix(in srgb, var(--space-color) 15%, var(--frame-mix)),
+        color-mix(in srgb, var(--space-color) 6%, var(--frame-mix)),
         transparent 70%
       ),
       linear-gradient(
         150deg,
-        color-mix(in srgb, var(--space-color) 30%, var(--frame-mix)),
-        color-mix(in srgb, var(--space-color) 48%, var(--frame-mix))
+        color-mix(in srgb, var(--space-color) 10%, var(--frame-mix)),
+        color-mix(in srgb, var(--space-color) 17%, var(--frame-mix))
       );
     padding-right: 8px;
     padding-bottom: 8px;
   }
   .working-title {
-    margin-top: 8px;
-    height: calc(100% - 8px);
+    height: 100%;
     padding-right: 20px;
     border-radius: 12px 12px 0 0;
     background: var(--bg);
@@ -1395,14 +1650,17 @@
       100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 138px))
     );
   }
+  :root[data-platform='windows'] .title-bar {
+    padding-top: 0;
+  }
   :root[data-platform='windows'] .working-title {
-    margin-top: 0;
     margin-right: -8px;
-    height: 100%;
     border-radius: 12px 0 0 0;
     padding-right: calc(20px + var(--caption-width));
   }
+  /* Positioned, so it paints over a sidebar still wider than its sliding column. */
   .working-card {
+    position: relative;
     border-radius: 0 0 12px 12px;
     overflow: hidden;
     box-shadow: var(--frame-shadow);
@@ -1411,10 +1669,13 @@
     display: flex;
     align-items: center;
     gap: 3px;
-    margin: 0 10px;
+    margin: 0 8px 6px;
     padding: 3px 0;
     overflow-x: auto;
     flex-shrink: 0;
+  }
+  :root:not([data-platform='windows']) .space-tabs {
+    scrollbar-width: none;
   }
   .space-tab {
     position: relative;
@@ -1425,10 +1686,16 @@
     flex-shrink: 0;
     border-radius: 8px;
     color: var(--muted);
+    transition:
+      background-color 140ms var(--ease),
+      scale 200ms var(--ease);
   }
   .space-tab:hover,
   .space-tab.is-selected {
     background: var(--fill-2);
+  }
+  .space-tab:active {
+    scale: 0.92;
   }
   .space-tab > svg {
     width: 18px;
@@ -1500,39 +1767,109 @@
     font-weight: 600;
     color: var(--muted);
   }
+  /* The frame keeps 8px under the working card; the sidebar runs to the window's edge. */
+  .window-frame > nav {
+    min-width: var(--sidebar-width);
+    margin-bottom: -8px;
+  }
+  .window-frame[data-resizing],
+  .window-frame[data-resizing] > .title-bar > * {
+    transition: none !important;
+  }
+  .sidebar-resizer {
+    position: fixed;
+    top: 52px;
+    bottom: 0;
+    left: calc(var(--sidebar-width) - 4px);
+    z-index: 10;
+    width: 8px;
+    outline: none;
+    cursor: col-resize;
+    touch-action: none;
+  }
+  .sidebar-resizer::after {
+    position: absolute;
+    inset: 12px 3px;
+    border-radius: 1px;
+    background: var(--accent);
+    content: '';
+    opacity: 0;
+    transition: opacity 140ms var(--ease);
+  }
+  .sidebar-resizer:is(:hover, :active, :focus-visible)::after {
+    opacity: 0.6;
+  }
+  /* Holds its place while the column beside it slides. */
+  .window-frame > .side-rail {
+    min-width: 0;
+    width: var(--rail-width);
+    animation: fadein 220ms var(--ease);
+  }
   .sidebar-foot {
     display: flex;
     flex: none;
     align-items: center;
-    gap: 4px;
+    gap: 2px;
     padding: 6px 8px;
-    border-top: 1px solid var(--line);
+  }
+  .sidebar-foot .usage-btn,
+  .sidebar-foot > .icon-btn + .app-version {
+    margin-left: auto;
   }
   .sidebar-foot .icon-btn.is-selected {
     background: var(--fill-2);
     color: var(--fg);
   }
-  .sidebar-version {
-    margin-left: auto;
+  .usage-btn {
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: 6px;
+    height: 26px;
+    padding: 0 8px;
+    border-radius: 13px;
+    font-size: 11.5px;
+    color: var(--fg-2);
+  }
+  .usage-btn:hover,
+  .usage-btn[aria-expanded='true'] {
+    background: var(--fill-2);
+  }
+  .usage-dial {
+    width: 16px;
+    height: 16px;
+    flex: none;
+    rotate: -90deg;
+    fill: none;
+    stroke: var(--fill-2);
+    stroke-width: 2.5;
+  }
+  .usage-dial > circle + circle {
+    stroke: var(--accent);
+    transition: stroke-dasharray 400ms var(--ease);
+  }
+  .usage-dial.warn > circle + circle {
+    stroke: var(--st-paused);
+  }
+  .usage-dial.full > circle + circle {
+    stroke: var(--st-error);
+  }
+  /* The one part of the row that gives way when agent marks need the room. */
+  .app-version {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     padding: 4px 6px;
     border-radius: 6px;
     font-size: 11.5px;
     font-variant-numeric: tabular-nums;
     color: var(--muted);
   }
-  .sidebar-version:hover {
+  .app-version:hover,
+  .app-version[aria-current] {
     background: var(--fill-2);
     color: var(--fg);
-  }
-  .sidebar-version[aria-current] {
-    background: var(--sel);
-    color: var(--fg);
-  }
-  .icon-btn.limits-btn {
-    width: auto;
-    min-width: 26px;
-    gap: 6px;
-    padding: 0 4px;
   }
   .rail-item.limits-btn {
     display: flex;
@@ -1693,12 +2030,14 @@
   }
   /* Near and at the limit differ by pattern, not only colour: stripes from 80%, cross-hatch at 100%. */
   .limits-popover .bar,
-  .bar.patterned {
+  .bar.patterned,
+  :root[data-theme='mono'] .bar {
     height: 6px;
     border-radius: 3px;
   }
   .limits-popover .bar.warn > span,
-  .bar.patterned.warn > span {
+  .bar.patterned.warn > span,
+  :root[data-theme='mono'] .bar.warn > span {
     background: repeating-linear-gradient(
       135deg,
       var(--st-paused) 0 3px,
@@ -1711,7 +2050,8 @@
       repeating-linear-gradient(135deg, var(--st-error) 0 1px, transparent 1px 3px),
       color-mix(in srgb, var(--st-error) 40%, transparent);
   }
-  .bar.patterned.full > span {
+  .bar.patterned.full > span,
+  :root[data-theme='mono'] .bar.full > span {
     background:
       repeating-linear-gradient(45deg, var(--st-paused) 0 1px, transparent 1px 3px),
       repeating-linear-gradient(135deg, var(--st-paused) 0 1px, transparent 1px 3px),
@@ -1759,19 +2099,42 @@
     width: 18px;
     height: 18px;
   }
+  .space-hero {
+    display: grid;
+    justify-items: center;
+    gap: 10px;
+    padding: 28px 24px 20px;
+    background: linear-gradient(
+      150deg,
+      color-mix(in srgb, var(--space-color) 22%, var(--bg)),
+      color-mix(in srgb, var(--space-color) 52%, var(--bg))
+    );
+  }
+  .space-tile {
+    display: grid;
+    place-items: center;
+    width: 64px;
+    height: 64px;
+    border-radius: 18px;
+  }
+  .space-tile > .space-glyph {
+    width: 30px;
+    height: 30px;
+    animation: pop-in 300ms var(--spring);
+  }
   .space-icon-picker {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px;
-    max-width: calc(12 * 28px + 11 * 2px);
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 4px;
+    width: 368px;
+    max-width: 100%;
   }
   .space-icon-option {
     display: grid;
     place-items: center;
-    width: 28px;
-    height: 28px;
+    height: 36px;
     border: 0;
-    border-radius: 6px;
+    border-radius: 10px;
     background: transparent;
   }
   .space-icon-option:hover {
@@ -1783,19 +2146,20 @@
     outline-offset: -1.5px;
   }
   .space-icon-option > .space-glyph {
-    width: 16px;
-    height: 16px;
+    width: 18px;
+    height: 18px;
   }
   .space-color-picker {
     display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
+    justify-content: space-between;
+    width: 368px;
+    max-width: 100%;
     padding: 4px;
   }
   .space-color-option {
     position: relative;
-    width: 18px;
-    height: 18px;
+    width: 22px;
+    height: 22px;
     border: 0;
     border-radius: 50%;
   }

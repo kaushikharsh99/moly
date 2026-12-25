@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.1.5 · 2026-12-25
+
+### New
+
+- **A new look for the whole app: rounder buttons and cards, new light and dark colors, and a sidebar tinted with the color of the space.**
+- **A ring at the bottom of the sidebar shows the usage of the busiest account your agents work on.**
+- **Connect a GitHub account that gh on this computer is already signed in to, without the browser.**
+- Drag the edge of the sidebar to make it wider or narrower; a double-click brings back the usual width.
+
+### Improved
+
+- The board and chats, Skills and Settings are side by side at the bottom of the sidebar.
+- Point at a space’s name to see a pencil that edits the space; a right-click on its icon opens its menu.
+- Each service on the Accounts page has its own card, and removing a GitHub account says that gh in your terminal stays signed in.
+- The arrow keys, Home and End move through every menu.
+- Lists and dates are written in the language you chose for Moly.
+- A calmer app icon.
+
+### Fixed
+
+- **Signing in to GitHub works with the current version of gh.**
+- **On Windows, Moly no longer turns down an agent’s request for an ordinary file of your project.**
+- On Windows, “Ask to commit” reaches the session that last edited each file.
+- The permission card shows what a command does when it is split over several lines.
+- Moly no longer freezes while an agent asks to write a long file with one command.
+- Moly no longer blocks a git command you run in the project folder at the same moment.
+- Strict mode works when a shared tool folder has links that loop.
+
 ## 0.1.4 · 2026-12-24
 
 ### Improved
@@ -34,6 +62,33 @@
 - A Claude Code or Codex update that Moly found is no longer forgotten when Moly restarts.
 - A pin on the preview takes its picture only after the page has finished drawing.
 - Creating a git repository works inside a session.
+
+## 0.1.2 · 2026-12-23
+
+### New
+
+- **Moly is ready to install: a signed and notarized download for Mac, and a signed installer for Windows.**
+
+## 0.1.1 · 2026-12-22
+
+### New
+
+- **Moly Lab is now called Moly, and it keeps using your existing data and saved keys.**
+- **When a check is stuck, run it again, skip the step or close the item; a skip can be undone and a closed item reopened.**
+- Rename a project in its settings; its folder keeps its name.
+
+### Improved
+
+- Each check shows whether it is waiting, sent no report or its session lost contact.
+- When a session loses its work-flow tools, Restore brings them back.
+- A local file link opens in Safari or Microsoft Edge when the default app for web links is not a browser.
+
+### Fixed
+
+- A reply you are writing on the Board stays while its session still asks the same question.
+- Work already being checked is still checked to the end when you turn checks off.
+- A pin on the preview takes its picture again when the preview was resized meanwhile.
+- On a Mac, processes an agent leaves running in the background end with its session.
 
 ## 0.1.0 · 2026-12-18
 

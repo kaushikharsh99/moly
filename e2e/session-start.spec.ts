@@ -8,6 +8,7 @@ import {
   close,
   launch,
   launchApp,
+  quitCopy,
   seedStartAccount,
   TURN,
   waitForAgentStart,
@@ -65,7 +66,7 @@ async function seedLongHistory(launched: Launched): Promise<string> {
     return session.id
   })
   await waitForAgentStart(page, sessionId, TURN)
-  await app.close()
+  await quitCopy(app, dir)
   const state = await readState(dir)
   const session = state.sessions.find(({ id }) => id === sessionId)
   if (!session?.acpSessionId) throw new Error('Missing saved agent session')
@@ -164,7 +165,7 @@ test('an existing session replays a long history and is alive within five second
       .toBe(true)
     expect(performance.now() - began).toBeLessThan(5000)
   } finally {
-    if (restarted) await restarted.close()
+    if (restarted) await quitCopy(restarted, launched.dir)
     await close(launched)
   }
 })
@@ -183,7 +184,7 @@ test('a session with a long saved chat shows it at once while its agent is slow 
     await expect(lastAnswer(loaded)).toBeVisible(TURN)
     // The chat is saved once the history load ends, not only on quit, so the held launch shows it.
     await expect.poll(() => savedChats(dir), TURN).toContain('Saved answer 99')
-    await restarted.close()
+    await quitCopy(restarted, dir)
     restarted = undefined
     const state = await readState(dir)
     showBoard(state)
@@ -209,7 +210,7 @@ test('a session with a long saved chat shows it at once while its agent is slow 
     await expect(reconnecting).toBeHidden()
     await expect(lastAnswer(reopened)).toBeVisible()
   } finally {
-    if (restarted) await restarted.close()
+    if (restarted) await quitCopy(restarted, dir)
     await close(launched)
   }
 })

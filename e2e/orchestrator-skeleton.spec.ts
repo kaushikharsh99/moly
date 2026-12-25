@@ -175,7 +175,7 @@ test('quitting Moly while a task builds, then starting it again, carries the tas
       reopened.getByText(t('orchestrator.restart.builderStopped', { title: 'HOLD' }))
     ).toBeVisible()
   } finally {
-    if (relaunched) await quitCopy(relaunched)
+    if (relaunched) await quitCopy(relaunched, dir)
     await close(launched)
   }
 })

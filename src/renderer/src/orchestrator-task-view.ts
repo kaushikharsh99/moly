@@ -19,7 +19,7 @@ import { mergeQueuePlace, testedTogetherWith } from '../../shared/orchestrator/m
 import { byGoal, unfinishedDependencies } from '../../shared/orchestrator/queue'
 import { goalHeadline, taskWord } from './orchestrator-rows'
 import { goalName } from '../../shared/orchestrator/goal-identity'
-import { plural, t } from './strings/t'
+import { listNames, plural, t } from './strings/t'
 import { putAsideBy } from '../../shared/orchestrator/put-aside'
 import { heldGoalIds, isOnHold, waitsForSlot, type HeldGoal } from '../../shared/orchestrator/hold'
 
@@ -38,8 +38,6 @@ interface TaskAgent {
   label: string
   started: boolean
 }
-
-const listFormat = new Intl.ListFormat('en', { type: 'conjunction' })
 
 // A merged task has gone past every step.
 export function stepIndex(task: OrchestratorTask): number {
@@ -206,9 +204,7 @@ export function goalProgress(
     t(`orchestrator.goal.doing.${step}`, { count: at.length })
   )
   const now =
-    doing.length > 0
-      ? listFormat.format(doing)
-      : t(`orchestrator.goal.now.${taskWord(lead, state)[0]}`)
+    doing.length > 0 ? listNames(doing) : t(`orchestrator.goal.now.${taskWord(lead, state)[0]}`)
   const bars = tasks.map((_, index): GoalBar =>
     index < done ? 'done' : index < done + running.length ? 'running' : 'pending'
   )
@@ -270,7 +266,7 @@ function readyLine(task: OrchestratorTask, state: OrchestratorState): string {
   const before = unfinishedDependencies(state, task)
   return before.length > 0
     ? t('orchestrator.now.readyAfter', {
-        titles: listFormat.format(before.map(({ title }) => title))
+        titles: listNames(before.map(({ title }) => title))
       })
     : t('orchestrator.now.mergesOnItsOwn')
 }
@@ -367,7 +363,7 @@ export function waitsFor(
     case 'queued': {
       const before = unfinishedDependencies(state, task)
       if (before.length > 0)
-        return waitsAfter(listFormat.format(before.map(({ title }) => title)), state, github)
+        return waitsAfter(listNames(before.map(({ title }) => title)), state, github)
       return slotWait(state)
     }
     default: {
@@ -377,7 +373,7 @@ export function waitsFor(
       if (queued) return queued
       const before = task.step === 'ready' ? unfinishedDependencies(state, task) : []
       return before.length > 0
-        ? waitsAfter(listFormat.format(before.map(({ title }) => title)), state, github)
+        ? waitsAfter(listNames(before.map(({ title }) => title)), state, github)
         : t('orchestrator.task.waits.nothing')
     }
   }

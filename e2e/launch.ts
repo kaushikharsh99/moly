@@ -113,40 +113,79 @@ function running(app: ElectronApplication): boolean {
 
 // A copy with work left asks whether to stop it before it quits; Quit now answers, so closing never
 // waits on a question nobody sees.
-export async function quitCopy(app: ElectronApplication): Promise<void> {
-  if (running(app)) {
-    await app.evaluate(({ dialog }) => {
-      Object.assign(dialog, {
-        showMessageBox: async () => ({ response: 1, checkboxChecked: false })
-      })
+export function answerQuitNow(app: ElectronApplication): Promise<void> {
+  return app.evaluate(({ dialog }) => {
+    Object.assign(dialog, {
+      showMessageBox: async () => ({ response: 1, checkboxChecked: false })
     })
-  }
+  })
+}
+
+async function closeCopy(app: ElectronApplication): Promise<void> {
+  if (running(app)) await answerQuitNow(app)
   await app.close()
 }
 
-// Ends a copy whose Moly has already shut down and saved its state, leaving its folder for the next
-// launch. Electron can wait on its helpers past any test wait, so the copy's process group is killed
-// once Moly logs a clean exit line, or once the wait for that line fails. The close event says the
+// Ends a running copy and leaves its folder for the next launch. Electron can wait on its helpers
+// past any test wait, so the copy's process group is killed once Moly logs a clean exit line, which
+// it writes after its last save, or once the wait for that line fails. exit.log is shared by every
+// copy run on the folder, so the lines are counted before startExit runs. The close event says the
 // process is gone, and its lock on the profile with it. On Windows there is no group to kill, so
 // there Electron ends by itself.
-export async function exitCopy({
-  app,
-  pid,
-  dir
-}: Pick<Launched, 'app' | 'pid' | 'dir'>): Promise<void> {
+async function endCopy(
+  { app, pid, dir }: Pick<Launched, 'app' | 'pid' | 'dir'>,
+  startExit: () => Promise<void>,
+  wait?: { timeout: number }
+): Promise<void> {
   const userData = join(dir, 'user-data')
   const cleanExits = (): number => exitLines(userData, `${processExitLine} 0`)
   const before = cleanExits()
   const closed = app.waitForEvent('close', { timeout: 0 })
-  await app.evaluate(({ app }) => {
-    setImmediate(() => app.exit(0))
-  })
+  await startExit()
   try {
-    await expect.poll(cleanExits, { timeout: 30_000 }).toBeGreaterThan(before)
+    await expect.poll(cleanExits, wait).toBeGreaterThan(before)
   } finally {
     killGroup(pid)
     await closed
   }
+}
+
+// For a copy whose Moly has already shut down and saved its state.
+export async function exitCopy(copy: Pick<Launched, 'app' | 'pid' | 'dir'>): Promise<void> {
+  await endCopy(
+    copy,
+    () =>
+      copy.app.evaluate(({ app }) => {
+        setImmediate(() => app.exit(0))
+      }),
+    TURN
+  )
+}
+
+// Quits a copy the way a user does, for a test whose step is the quit: a copy that has already
+// ended fails it, and no answer is set up, so a quit that asks when it should not fails the wait.
+export async function quitRunningCopy(
+  app: ElectronApplication,
+  dir: string,
+  wait?: { timeout: number }
+): Promise<void> {
+  const pid = app.process().pid
+  await endCopy(
+    { app, pid, dir },
+    () =>
+      app.evaluate(({ app }) => {
+        setImmediate(() => app.quit())
+      }),
+    wait
+  )
+}
+
+// For a restart partway through a test and for cleanup: a copy that has already ended has nothing
+// left to quit, and its test's own failure and the exit log say why.
+export async function quitCopy(app: ElectronApplication, dir: string): Promise<void> {
+  if (!running(app)) return
+  await answerQuitNow(app)
+  await quitRunningCopy(app, dir, TURN)
 }
 
 // On a busy machine Electron's GPU and network helpers take many seconds to stop after Moly's
@@ -164,7 +203,7 @@ async function quitLastCopy(
   const exitsBefore = exitLines(userData)
   const exited = !running(app)
   let closed = false
-  const closing = quitCopy(app).finally(() => {
+  const closing = closeCopy(app).finally(() => {
     closed = true
   })
   closing.catch(() => {})

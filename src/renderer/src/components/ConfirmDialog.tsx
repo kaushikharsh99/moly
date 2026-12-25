@@ -69,11 +69,11 @@ export function ConfirmDialog({
       }}
       closedby={busy ? 'none' : 'any'}
       aria-label={title}
-      className={`m-auto ${width} rounded-[10px] bg-bg text-[13px] whitespace-normal text-fg shadow-pop backdrop:bg-scrim`}
+      className={`m-auto ${width} rounded-[16px] bg-bg text-[13px] whitespace-normal text-fg shadow-pop backdrop:bg-scrim`}
     >
       <div className="grid gap-4 p-4">
         <header>
-          <h2 className="font-semibold">{title}</h2>
+          <h2 className="text-[15px] font-semibold">{title}</h2>
           {subtitle && <p className="mt-1 text-muted">{subtitle}</p>}
         </header>
         {children}
@@ -83,7 +83,7 @@ export function ConfirmDialog({
           </p>
         )}
       </div>
-      <footer className="flex justify-end gap-2 border-t border-line px-4 py-3">
+      <footer className="flex justify-end gap-2 px-4 pt-1 pb-4">
         {aside}
         <button ref={cancel} type="button" className="btn" disabled={busy} onClick={onClose}>
           {cancelLabel}

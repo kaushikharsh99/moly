@@ -258,11 +258,11 @@ export function DeleteDialog({
       }}
       closedby={busy ? 'none' : 'any'}
       aria-label={title}
-      className="m-auto w-[440px] rounded-[10px] bg-bg text-[13px] text-fg shadow-pop backdrop:bg-scrim"
+      className="m-auto w-[440px] rounded-[16px] bg-bg text-[13px] text-fg shadow-pop backdrop:bg-scrim"
     >
       <div className="grid max-h-[70vh] gap-4 overflow-auto p-4 [overflow-wrap:anywhere]">
         <header>
-          <h2 className="font-semibold">{title}</h2>
+          <h2 className="text-[15px] font-semibold">{title}</h2>
           <p className="mt-0.5 text-xs text-muted">{name}</p>
         </header>
         {preview === null && previewError === null && (
@@ -284,7 +284,7 @@ export function DeleteDialog({
           {error ?? previewError}
         </p>
       )}
-      <footer className="flex justify-end gap-2 border-t border-line px-4 py-3">
+      <footer className="flex justify-end gap-2 px-4 pt-1 pb-4">
         <button ref={cancel} type="button" className="btn" disabled={busy} onClick={onClose}>
           {t('common.cancel')}
         </button>

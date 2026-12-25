@@ -44,7 +44,7 @@ export function installPicker(
 ): boolean {
   const slots = window as unknown as HandleSlots
   if (slots[key]) return true
-  const color = '#2f6bdc'
+  const color = '#4653e3'
   const drawColor = '#d93a3f'
   // Constants live inside the function: only its text reaches the page.
   // A pointer that moves farther than this while Shift is held draws an area instead of clicking.

@@ -369,6 +369,15 @@ it('reads what an undo needs: the branch, main now, and whether the merge is sti
   })
 })
 
+// A task's worktree is refused while the project's index is locked, so a read must not take that lock.
+it('reads the project folder without writing its index', async () => {
+  const merge = await merged()
+  await utimes(join(repo, 'README.md'), DAY, DAY)
+  const index = await readFile(join(repo, '.git/index'))
+  await readUndoFacts(repo, merge, env)
+  expect(await readFile(join(repo, '.git/index'))).toEqual(index)
+})
+
 it('restores main to its commit before the merge and keeps the work on the branch', async () => {
   const merge = await merged()
   expect(await takeOut(repo, merge, 'restore', env)).toBe(true)
@@ -783,10 +792,8 @@ describe('stacking and landing a batch', () => {
     const stack = await stackBatch(repo, main, 'main', [task], env, async () => undefined)
     if (!('commit' in stack)) throw new Error('conflict')
     await utimes(join(repo, 'README.md'), DAY, DAY)
-    // Without optional locks, git status leaves the stale stat in the index.
-    const noLocks = { ...env, GIT_OPTIONAL_LOCKS: '0' }
     const batch = { targetTip: main, commit: stack.commit, branches: ['a'] }
-    expect(await landBatch(repo, 'main', batch, noLocks, noReport)).toEqual({ kind: 'landed' })
+    expect(await landBatch(repo, 'main', batch, env, noReport)).toEqual({ kind: 'landed' })
     expect(await readFile(join(repo, 'README.md'), 'utf8')).toBe('changed\n')
   })
 

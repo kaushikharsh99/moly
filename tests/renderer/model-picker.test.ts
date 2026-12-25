@@ -73,7 +73,6 @@ it('reuses the session logo', () => {
   expect(logo).not.toBeNull()
   expect(logo?.getAttribute('role')).toBe('img')
   expect(logo?.getAttribute('aria-label')).toBe('Claude')
-  expect(container.querySelector('.plate')).toBeNull()
 })
 
 it('displays the saved agent name while offline', () => {

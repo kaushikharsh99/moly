@@ -91,6 +91,7 @@ export function ChoiceMenu<T extends string | number | null>({
                 onClick={() => {
                   if (choice.disabled) return
                   setOpen(false)
+                  button.current?.focus()
                   if (choice.value !== value) onChoose(choice.value)
                 }}
               >

@@ -744,10 +744,7 @@ export const accountsAndSettings: Pick<Translation<'uk'>, KeysOf<'accounts-and-s
   vendor: {
     claude: 'Claude',
     codex: 'Codex',
-    grok: 'Grok',
-    claudePlate: 'CL',
-    codexPlate: 'CX',
-    grokPlate: 'GK'
+    grok: 'Grok'
   },
   accountsPage: {
     lead: 'Скільки використано з кожного тарифу і коли ліміт скинеться.',

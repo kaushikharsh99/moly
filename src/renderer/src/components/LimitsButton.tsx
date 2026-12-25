@@ -10,6 +10,7 @@ import {
   accountsInSpace,
   agentReserves,
   boardAccounts,
+  busiestPercent,
   frozenAccounts,
   grokCostLabel,
   limitsHint,
@@ -20,6 +21,7 @@ import {
 import { placePopover, type PopoverPlacement } from '../popover-placement'
 import { openSettings, useMoly } from '../store'
 import { t } from '../strings/t'
+import { usageTone } from '../usage-bar'
 import { AgentLogo } from './AgentLogo'
 import { AgentHeading, LimitsAccount, LimitsHead } from './LimitsAccount'
 import { MoveSessionsDialog } from './MoveSessionsDialog'
@@ -53,14 +55,14 @@ export function LimitsButton({
         <button
           ref={trigger}
           type="button"
-          className={`limits-btn ${rail ? 'rail-item' : 'icon-btn'}`}
+          className={rail ? 'limits-btn rail-item' : 'usage-btn'}
           aria-label={hint}
           title={hint}
           aria-expanded={open}
           aria-haspopup="dialog"
           onClick={() => setOpen(!open)}
         >
-          <Gauge />
+          {rail ? <Gauge /> : <UsageRing percent={busiestPercent(accounts, reserves, now)} />}
           {marks.length > 0 && (
             <span className="limits-marks" aria-hidden>
               {marks.map(({ vendor, state }) => (
@@ -91,6 +93,19 @@ export function LimitsButton({
         )}
       </div>
       {targets && <MoveSessionsDialog targets={targets} onClose={() => setTargets(null)} />}
+    </>
+  )
+}
+
+function UsageRing({ percent }: { percent: number | undefined }): React.JSX.Element {
+  if (percent === undefined) return <Gauge />
+  return (
+    <>
+      <svg viewBox="0 0 16 16" className={`usage-dial ${usageTone(percent)}`}>
+        <circle cx="8" cy="8" r="6.5" />
+        <circle cx="8" cy="8" r="6.5" pathLength={100} strokeDasharray={`${percent} 100`} />
+      </svg>
+      <span className="num">{t('header.percent', { percent })}</span>
     </>
   )
 }

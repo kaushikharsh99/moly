@@ -7,6 +7,7 @@ import { commandRisk, requestRisk, riskLine, type Risk } from '../../../shared/c
 import { fileEdits, previewEdits, type FileEdit } from '../edit-diff'
 import { alwaysAllowLabel } from '../format'
 import { optionForKey } from '../permission-keys'
+import { currentPlatform } from '../platform'
 import { run } from '../store'
 import { t } from '../strings/t'
 import {
@@ -47,7 +48,7 @@ export function PermissionAsk({
   const paths = pathsOf(request)
   const risk =
     command === null
-      ? requestRisk(request.toolKind, paths, worktreePath)
+      ? requestRisk(request.toolKind, paths, worktreePath, currentPlatform())
       : commandRisk(command, worktreePath)
   const allow = pickOptionId(request.options, 'allow')
   const always = pickOptionId(request.options, 'allow_always')

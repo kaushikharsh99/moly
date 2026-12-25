@@ -1,5 +1,5 @@
 import { pauseOffscreen } from '../offscreen-motion'
-import { GitPullRequest, Plus } from 'lucide-react'
+import { FolderPlus, GitPullRequest, Plus } from 'lucide-react'
 import { shortcutLabel } from '../../../shared/shortcuts'
 import { currentPlatform } from '../platform'
 import type { AppState } from '../../../shared/types'
@@ -74,10 +74,12 @@ export function BoardNow({
 function FirstRun(): React.JSX.Element {
   return (
     <div className="mx-auto mt-[72px] grid max-w-[380px] justify-items-center gap-2 text-center">
-      <StatusGlyph state="idle" />
+      <span className="empty-icon" aria-hidden="true">
+        <FolderPlus />
+      </span>
       <h2 className="text-[15px] font-semibold">{t('board.firstRunTitle')}</h2>
       <p className="text-xs text-muted">{t('board.firstRunBody')}</p>
-      <button type="button" className="btn btn-primary mt-1.5" onClick={openNewProject}>
+      <button type="button" className="btn btn-primary btn-lg mt-2" onClick={openNewProject}>
         <Plus />
         {t('board.addProjectFolder')}
       </button>

@@ -1,3 +1,4 @@
+import { crossfade } from '../../page-transition'
 import {
   ArrowLeft,
   Bookmark,
@@ -97,7 +98,7 @@ export function SkillsSidebar({
         className={`side-row row ${selected ? 'is-selected' : ''}`}
         aria-label={label}
         aria-current={selected ? 'page' : undefined}
-        onClick={() => openSkillsPage(value)}
+        onClick={() => crossfade(() => openSkillsPage(value))}
       >
         <Icon />
         <span className="min-w-0 truncate" title={label}>
@@ -117,7 +118,7 @@ export function SkillsSidebar({
           className="icon-btn"
           aria-label={t('settings.back')}
           title={t('settings.back')}
-          onClick={closeSettings}
+          onClick={() => crossfade(closeSettings)}
         >
           <ArrowLeft />
         </button>

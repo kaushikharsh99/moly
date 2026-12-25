@@ -3,7 +3,7 @@ import { dayOf } from '../../shared/day'
 import { plainText } from '../../shared/latest-sentence'
 import type { DaySummary } from '../../shared/orchestrator/state'
 import { firstText, type FoldMarker, type MessageMetadata } from './chat-thread'
-import { plural, t } from './strings/t'
+import { currentLanguage, plural, t } from './strings/t'
 
 // Rows of a merge that can still be undone stay in sight this long before they fold.
 const OPEN_MERGE_MS = 48 * 60 * 60 * 1000
@@ -200,7 +200,7 @@ export function dayName(day: string, now: Date): string {
   const [year, month, date] = day.split('-').map(Number)
   const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
   if (day === dayOf(yesterday)) return t('chat.fold.yesterday')
-  return new Date(year, month - 1, date).toLocaleDateString('en', {
+  return new Date(year, month - 1, date).toLocaleDateString(currentLanguage(), {
     month: 'short',
     day: 'numeric',
     ...(year === now.getFullYear() ? {} : { year: 'numeric' })

@@ -20,6 +20,7 @@ import type {
 } from '../../shared/types'
 import { boardModel, type BoardModel } from './board-model'
 import { errorMessage } from './format'
+import { moveMenuFocus } from './menu-keys'
 import { fittedWidth, placeMenu, type MenuPlacement } from './popover-placement'
 import { visibleNeedsYou } from './needs-you'
 import { boardPulls, type BoardPulls } from './pull-requests'
@@ -118,11 +119,12 @@ export function usePopover<T extends HTMLElement>(): {
       if (event.target instanceof Node && !ref.current?.contains(event.target)) setOpen(false)
     }
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape' && openPopovers.at(-1) === element) {
+      if (openPopovers.at(-1) !== element) return
+      if (event.key === 'Escape') {
         event.preventDefault()
         setOpen(false)
         trigger?.focus()
-      }
+      } else moveMenuFocus(element, event)
     }
     document.addEventListener('mousedown', onPointer)
     document.addEventListener('keydown', onKey)

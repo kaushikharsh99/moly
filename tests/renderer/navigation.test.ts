@@ -55,7 +55,6 @@ it('opens search from the title-bar magnifier and Command-K, with the shortcut o
   expect(search.querySelector('svg')).not.toBeNull()
   expect(search.textContent).toBe('')
   expect(search.title).toBe(t('shortcuts.nameKey', { name: t('sidebar.search'), key: '⌘K' }))
-  expect(search.nextElementSibling).toBe(button(container, t('sidebar.collapse')))
   await click(search)
   expect(useMoly.getState().paletteOpen).toBe(true)
   act(() => useMoly.setState({ paletteOpen: false }))
@@ -162,9 +161,8 @@ it.each([false, true])('names first run and Board in the title row (rail: %s)', 
   mockMoly({})
   rerender(createElement(TitleBar, { state: { ...state } }))
   expect(container.querySelector('.title-bar h1')?.textContent).toBe(t('board.title'))
-  const search = container.querySelector<HTMLButtonElement>('button[aria-keyshortcuts="Meta+k"]')
-  expect(search).not.toBeNull()
-  await act(async () => search?.click())
+  expect(container.querySelectorAll('.lucide-search')).toHaveLength(1)
+  await click(button(container, t(rail ? 'board.search' : 'sidebar.search')))
   expect(useMoly.getState().paletteOpen).toBe(true)
 })
 
@@ -336,6 +334,25 @@ it.each(['palette', 'Idle'])('%s task clicks reopen the last opened session', as
     await click(button(container, 'Saved task'))
   } else await click(button(container, t('idle.open')))
   expect(openSession).toHaveBeenCalledExactlyOnceWith('last')
+})
+
+it('keeps one sidebar toggle in place, naming what it does next', async () => {
+  const state = defaultState()
+  state.settings.sidebarCollapsed = false
+  const updateSettings = vi.fn(async () => state.settings)
+  mockMoly({ updateSettings })
+  useMoly.setState({ state })
+  const { container, rerender } = render(createElement(TitleBar, { state }))
+  const toggle = button(container, t('sidebar.collapse'))
+  const { left } = toggle.style
+  const collapsed = structuredClone(state)
+  collapsed.settings.sidebarCollapsed = true
+  useMoly.setState({ state: collapsed })
+  rerender(createElement(TitleBar, { state: collapsed }))
+  expect(button(container, t('sidebar.expand'))).toBe(toggle)
+  expect(toggle.style.left).toBe(left)
+  await click(toggle)
+  expect(updateSettings).toHaveBeenCalledWith({ sidebarCollapsed: false })
 })
 
 it('sizes the title bar spacer to the rail, and removes it in full screen', () => {

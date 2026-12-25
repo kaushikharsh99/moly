@@ -10,11 +10,14 @@ import { t } from '../strings/t'
 export function BoardTitle({
   shortcuts,
   spaces,
-  spaceName
+  spaceName,
+  searchable
 }: {
   shortcuts: Shortcuts
   spaces: Space[]
   spaceName?: string
+  /** The open sidebar has its own search button right beside this row. */
+  searchable: boolean
 }): React.JSX.Element {
   const view = useMoly((store) => store.boardView)
   return (
@@ -31,10 +34,10 @@ export function BoardTitle({
         </span>
       )}
 
-      <div className="ml-auto flex shrink-0 items-center gap-3">
+      {searchable && (
         <button
           type="button"
-          className="search"
+          className="search ml-auto"
           aria-label={t('board.search')}
           aria-keyshortcuts={shortcuts.palette}
           aria-haspopup="dialog"
@@ -44,7 +47,7 @@ export function BoardTitle({
           <span className="title-search-label">{t('board.search')}</span>
           <kbd>{shortcutLabel(shortcuts.palette, currentPlatform())}</kbd>
         </button>
-      </div>
+      )}
     </>
   )
 }

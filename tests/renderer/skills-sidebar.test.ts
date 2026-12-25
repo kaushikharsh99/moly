@@ -357,9 +357,10 @@ it('turns the app sidebar into the Skills control panel while Skills is open', a
     'Agent access',
     'Agent config',
     'Add skill',
+    t('sidebar.work'),
     'Skills',
-    'Limits · all accounts have room',
-    'Settings'
+    'Settings',
+    'Limits · all accounts have room'
   ])
   expect(button(nav, 'Overview').getAttribute('aria-current')).toBe('page')
   expect(button(nav, 'Tidy up').textContent).toBe('Tidy up2')
@@ -466,20 +467,15 @@ it('keeps Activity, Backup, Agent access and Agent config outside the scrolling 
   expect(tools.previousElementSibling?.classList.contains('overflow-auto')).toBe(true)
 })
 
-it('ends with the shared row under Add skill, with the Skills button highlighted and the version', async () => {
-  const version = '0.9.42'
-  mockMoly({
-    ...api(usage),
-    getAbout: async () => ({ version, builtAt: '', changelog: '' })
-  })
+it('ends with the shared row under Add skill, with the Skills button highlighted', async () => {
   const nav = await openApp()
   const foot = get(nav, 'div[class="sidebar-foot"]')
   expect(foot.previousElementSibling?.className).toBe('skills-sidebar-foot')
   expect(outline(foot)).toEqual([
+    t('sidebar.work'),
     t('config.title'),
-    'Limits · all accounts have room',
     t('settings.title'),
-    t('settings.aboutVersion', { version })
+    'Limits · all accounts have room'
   ])
   expect(button(foot, t('config.title')).classList.contains('is-selected')).toBe(true)
   expect(button(foot, t('settings.title')).classList.contains('is-selected')).toBe(false)

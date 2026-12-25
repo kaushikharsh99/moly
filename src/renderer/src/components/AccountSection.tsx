@@ -38,7 +38,7 @@ export function AccountSection({
   children: React.ReactNode
 }): React.JSX.Element {
   return (
-    <section aria-label={title} className="grid gap-2 rounded-lg border border-line p-3">
+    <section aria-label={title} className="card flex flex-col gap-2 p-4">
       <h3 className="flex items-center gap-2 text-[13px] font-medium text-fg">
         <ServiceLogo service={service} />
         {title}

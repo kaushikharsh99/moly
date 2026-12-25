@@ -202,7 +202,7 @@ test('soft quit stops the work without relaunching, and the next launch offers i
       )
       .toEqual({ waiting: undefined, prompts: 0, status: 'idle' })
   } finally {
-    if (relaunched) await quitCopy(relaunched)
+    if (relaunched) await quitCopy(relaunched, dir)
     await close(launched)
   }
 })

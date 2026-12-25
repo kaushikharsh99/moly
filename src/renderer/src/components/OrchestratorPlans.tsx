@@ -24,11 +24,9 @@ import { usePopover } from '../hooks'
 import { PLAN_WORDS } from '../orchestrator-rows'
 import { goalTitle } from '../../../shared/orchestrator/goal-identity'
 import { run } from '../store'
-import { plural, t } from '../strings/t'
+import { listNames, plural, t } from '../strings/t'
 import { AgentLogo } from './AgentLogo'
 import { StatusGlyph } from './StatusGlyph'
-
-const listFormat = new Intl.ListFormat('en', { type: 'conjunction' })
 
 // A goal still on its way to tasks: being planned, failed to plan, being checked, or waiting for
 // Approve.
@@ -263,7 +261,7 @@ function PlanRow({
             </span>
             <span className="min-w-0 break-words">
               {after.length
-                ? t('orchestrator.plan.after', { titles: listFormat.format(after) })
+                ? t('orchestrator.plan.after', { titles: listNames(after) })
                 : t('orchestrator.plan.startsFirst')}
             </span>
           </div>

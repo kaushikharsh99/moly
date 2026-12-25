@@ -19,7 +19,7 @@ import {
 import { agentName, clockTime, dayClockTime, errorMessage, formatLocalDay } from '../format'
 import { useNow } from '../hooks'
 import { currentLanguage, t } from '../strings/t'
-import { VendorPlate } from './VendorPlate'
+import { AgentRadio } from './AgentRadio'
 
 // Monday first; values are Date.getDay() numbers.
 const WEEK = [1, 2, 3, 4, 5, 6, 0]
@@ -147,11 +147,11 @@ export function ScheduleDialog({
       ref={ref}
       closedby={busy ? 'none' : 'any'}
       aria-labelledby={titleId}
-      className="m-auto w-[520px] max-w-[calc(100vw-48px)] rounded-[10px] bg-bg text-[13px] whitespace-normal text-fg shadow-pop backdrop:bg-scrim"
+      className="m-auto w-[520px] max-w-[calc(100vw-48px)] rounded-[16px] bg-bg text-[13px] whitespace-normal text-fg shadow-pop backdrop:bg-scrim"
       onClose={onClose}
     >
       <form onSubmit={submit}>
-        <h2 id={titleId} className="truncate px-4 pt-4 font-semibold">
+        <h2 id={titleId} className="truncate px-4 pt-4 text-[15px] font-semibold">
           {t('schedules.title', { task: task?.title ?? '' })}
         </h2>
         <div className="grid gap-4 px-4 pt-3 pb-4">
@@ -188,21 +188,7 @@ export function ScheduleDialog({
             {offered.length === 0 ? (
               <span className="font-normal text-muted">{t('schedules.noAgent')}</span>
             ) : (
-              <div className="flex gap-2">
-                {offered.map((option) => (
-                  <button
-                    key={option}
-                    type="button"
-                    role="radio"
-                    aria-checked={agent === option}
-                    onClick={() => setAgent(option)}
-                    className={`flex flex-1 items-center gap-2 rounded-md border px-2.5 py-2 font-normal ${agent === option ? 'border-accent bg-sel' : 'border-line-strong'}`}
-                  >
-                    <VendorPlate agent={option} />
-                    {agentName(option)}
-                  </button>
-                ))}
-              </div>
+              <AgentRadio agents={offered} value={agent} onChange={setAgent} />
             )}
           </div>
           <div className="flex flex-wrap items-end gap-4">
@@ -263,7 +249,7 @@ export function ScheduleDialog({
           )}
           {notice && <p role="status">{notice}</p>}
         </div>
-        <footer className="flex items-center gap-2 border-t border-line px-4 py-3">
+        <footer className="flex items-center gap-2 px-4 pt-1 pb-4">
           {saved && (
             <>
               <button

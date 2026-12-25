@@ -11,9 +11,18 @@ import {
 import { randomUUID } from 'node:crypto'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { t } from '../renderer/src/strings/t'
+import { isNetworkPath } from '../shared/path-rules'
 import { hasCode, unlessCode } from './errno'
 import { git } from './git'
-import { below, hasGitName, isDevicePath, isGitName, isUnsafeName, within } from './path-check'
+import {
+  below,
+  hasGitName,
+  isDevicePath,
+  isGitName,
+  isUnsafeName,
+  realPathOf,
+  within
+} from './path-check'
 import { openNoFollow } from './open-no-follow'
 import { platform } from './platform'
 import { hasModeBits } from './posix-owner'
@@ -70,23 +79,12 @@ async function isGitEntry(parent: string, path: string): Promise<boolean> {
 // True when the path, with every symlink on it resolved, is the worktree or below it and outside .git.
 export async function isInsideWorktree(worktree: string, path: string): Promise<boolean> {
   if (!path || path.includes('\0')) return false
+  const asked = resolve(worktree, path)
+  // Looking up a network path makes Windows sign in to its host.
+  if (isNetworkPath(asked, platform) && !within(asked, worktree)) return false
   const root = await realpath(worktree)
-  const tail: string[] = []
-  let probe = resolve(worktree, path)
-  for (;;) {
-    try {
-      probe = join(await realpath(probe), ...tail)
-      break
-    } catch (error) {
-      if (!hasCode(error, 'ENOENT') || (await lstat(probe).catch(() => null))?.isSymbolicLink())
-        return false
-      const parent = dirname(probe)
-      if (parent === probe) return false
-      tail.unshift(basename(probe))
-      probe = parent
-    }
-  }
-  return within(probe, root) && !hasGitName(relative(root, probe))
+  const real = await realPathOf(asked)
+  return real !== null && within(real, root) && !hasGitName(relative(root, real))
 }
 
 export async function stateInWorktree(

@@ -3,6 +3,8 @@ import { byId } from './by-id'
 import { folderProblem, type FolderProblem } from './orchestrator/merging'
 import { byGoal } from './orchestrator/queue'
 import type { OrchestratorState } from './orchestrator/state'
+import { pathIn, pathKey, relativeWithin } from './path-rules'
+import type { Platform } from './platform'
 import { isLiveSession, openableSession } from './sessions'
 import type {
   AppState,
@@ -341,17 +343,20 @@ export function queuePlace(state: OrchestratorState, molyTaskId: string): number
 
 // The worktree-relative paths a tool call wrote through a file tool: the diffs it reported and a
 // file_path input. Edits made through shell commands carry no path and are not seen.
-function editedPaths(item: Extract<ChatItem, { kind: 'tool' }>, worktree: string): string[] {
+function editedPaths(
+  item: Extract<ChatItem, { kind: 'tool' }>,
+  worktree: string,
+  platform: Platform
+): string[] {
   const paths = item.content.flatMap((entry) => (entry.type === 'diff' ? [entry.path] : []))
   const input = item.input
   if (typeof input === 'object' && input !== null && 'file_path' in input) {
     const { file_path: path } = input
     if (typeof path === 'string') paths.push(path)
   }
-  return paths.flatMap((path) => {
-    if (path.startsWith(`${worktree}/`)) return [path.slice(worktree.length + 1)]
-    return path.startsWith('/') ? [] : [path]
-  })
+  return paths.flatMap(
+    (path) => relativeWithin(pathIn(worktree, path, platform), worktree, platform) ?? []
+  )
 }
 
 // Who is asked to commit each uncommitted file: the session that last edited it in its transcript,
@@ -361,18 +366,21 @@ export function commitAsks(
   files: string[],
   transcripts: { sessionId: string; items: ChatItem[] }[],
   worktree: string,
-  fallbackSessionId: string
+  fallbackSessionId: string,
+  platform: Platform
 ): { sessionId: string; files: string[] }[] {
+  const key = (path: string): string => pathKey(path, platform)
   const lastEdit = new Map<string, { sessionId: string; at: string }>()
   for (const { sessionId, items } of transcripts)
     for (const item of items) {
       if (item.kind !== 'tool' || item.status === 'failed') continue
-      for (const path of editedPaths(item, worktree)) {
-        const known = lastEdit.get(path)
+      for (const path of editedPaths(item, worktree, platform)) {
+        const file = key(path)
+        const known = lastEdit.get(file)
         if (!known || known.at <= item.startedAt)
-          lastEdit.set(path, { sessionId, at: item.startedAt })
+          lastEdit.set(file, { sessionId, at: item.startedAt })
       }
     }
-  const asks = Map.groupBy(files, (file) => lastEdit.get(file)?.sessionId ?? fallbackSessionId)
+  const asks = Map.groupBy(files, (file) => lastEdit.get(key(file))?.sessionId ?? fallbackSessionId)
   return [...asks].map(([sessionId, owned]) => ({ sessionId, files: owned }))
 }

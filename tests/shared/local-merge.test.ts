@@ -648,7 +648,8 @@ describe('commitAsks', () => {
         }
       ],
       '/wt',
-      'bar'
+      'bar',
+      'mac'
     )
     expect(asks).toEqual([
       { sessionId: 'one', files: ['a.ts'] },
@@ -659,14 +660,85 @@ describe('commitAsks', () => {
 
   it('reads paths relative to the worktree and ignores those outside it', () => {
     const asks = commitAsks(
-      ['x.ts', 'y.ts'],
-      [{ sessionId: 'one', items: [edit('x.ts', '1', 'input'), edit('/elsewhere/y.ts', '1')] }],
+      ['x.ts', 'src/Jos\u00e9.ts', 'y.ts'],
+      [
+        {
+          sessionId: 'one',
+          items: [
+            edit('x.ts', '1', 'input'),
+            edit('./src/Jose\u0301.ts', '1'),
+            edit('/elsewhere/y.ts', '1')
+          ]
+        }
+      ],
       '/wt',
-      'bar'
+      'bar',
+      'mac'
     )
     expect(asks).toEqual([
-      { sessionId: 'one', files: ['x.ts'] },
+      { sessionId: 'one', files: ['x.ts', 'src/Jos\u00e9.ts'] },
       { sessionId: 'bar', files: ['y.ts'] }
     ])
+  })
+
+  it('asks the Windows session that wrote the file and leaves the rest to the fallback', () => {
+    const asks = commitAsks(
+      ['hello.txt', 'src/new.txt'],
+      [{ sessionId: 'docs', items: [edit('C:\\wt\\src\\new.txt', '1')] }],
+      'C:\\wt',
+      'builder',
+      'windows'
+    )
+    expect(asks).toEqual([
+      { sessionId: 'builder', files: ['hello.txt'] },
+      { sessionId: 'docs', files: ['src/new.txt'] }
+    ])
+  })
+
+  it('uses the last Windows file_path edit and keeps the spelling from git', () => {
+    const asks = commitAsks(
+      ['src/App.ts', 'src/view.ts'],
+      [
+        { sessionId: 'one', items: [edit('src/App.ts', '1')] },
+        {
+          sessionId: 'two',
+          items: [edit('c:/WT/src\\APP.ts', '2', 'input'), edit('src\\view.ts', '2', 'input')]
+        },
+        { sessionId: 'other', items: [edit('C:\\wt-old\\src\\App.ts', '3')] }
+      ],
+      'C:\\wt',
+      'bar',
+      'windows'
+    )
+    expect(asks).toEqual([{ sessionId: 'two', files: ['src/App.ts', 'src/view.ts'] }])
+  })
+
+  it.each([
+    ['C:\\wt', '/c/wt/src/a.ts'],
+    ['C:\\wt', '\\wt\\src\\a.ts'],
+    ['\\\\srv\\share\\wt', '\\\\srv\\share\\wt\\src\\a.ts']
+  ])('knows a file of %s by the name %s', (worktree, path) => {
+    const asks = commitAsks(
+      ['src/a.ts'],
+      [{ sessionId: 'one', items: [edit(path, '1')] }],
+      worktree,
+      'bar',
+      'windows'
+    )
+    expect(asks).toEqual([{ sessionId: 'one', files: ['src/a.ts'] }])
+  })
+
+  it('resolves a Windows edit relative to the worktree without matching a sibling', () => {
+    const asks = commitAsks(
+      ['src/a.ts'],
+      [
+        { sessionId: 'one', items: [edit('.\\src\\a.ts', '1')] },
+        { sessionId: 'two', items: [edit('..\\other\\src\\a.ts', '2')] }
+      ],
+      'C:\\wt',
+      'bar',
+      'windows'
+    )
+    expect(asks).toEqual([{ sessionId: 'one', files: ['src/a.ts'] }])
   })
 })

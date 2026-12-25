@@ -6,7 +6,6 @@ import { addProject, createSpace } from '../../src/main/spaces'
 import { Sidebar } from '../../src/renderer/src/components/Sidebar'
 import * as navigation from '../../src/renderer/src/space-navigation'
 import { selectSpace, useMoly } from '../../src/renderer/src/store'
-import { shortcutTooltip } from '../../src/renderer/src/shortcut-tooltip'
 import { t } from '../../src/renderer/src/strings/t'
 import {
   button,
@@ -76,9 +75,10 @@ it('orders Board, divider, colored space icons and create, with no search, switc
   expect(button(container, 'Limits · all accounts have room')).toBeTruthy()
   const footer = button(container, t('settings.title')).parentElement
   expect([...(footer?.querySelectorAll('button') ?? [])].map((item) => item.title)).toEqual([
+    t('sidebar.work'),
     t('config.title'),
-    'Limits · all accounts have room',
-    t('settings.title')
+    t('settings.title'),
+    'Limits · all accounts have room'
   ])
   await click(button(container, t('sidebar.createSpace')))
   expect(container.querySelector('dialog')).not.toBeNull()
@@ -215,13 +215,12 @@ it('reveals the selected tile on selection, reorder and row resize, and disconne
   expect(disconnect).toHaveBeenCalledTimes(3)
 })
 
-it('keeps the collapsed rail ordered Expand, Board, spaces, current projects', () => {
+it('keeps the collapsed rail ordered Board, spaces, current projects', () => {
   const { container, state } = setup(true)
   const labels = [...container.querySelectorAll('button')].map((item) =>
     item.getAttribute('aria-label')
   )
-  expect(labels.slice(0, 5)).toEqual([
-    t('sidebar.expand'),
+  expect(labels.slice(0, 4)).toEqual([
     t('sidebar.placeNeedsYou', { name: t('sidebar.board') }),
     'Default',
     t('sidebar.placeNeedsYou', { name: 'Work' }),
@@ -230,21 +229,41 @@ it('keeps the collapsed rail ordered Expand, Board, spaces, current projects', (
   expect(container.querySelector(`[data-sidebar-id="${state.projects[1].id}"]`)).toBeNull()
 })
 
-it('puts Expand first in the rail with the sidebar shortcut tooltip and keeps Config and Settings at the bottom', async () => {
-  const { container, state } = setup(true)
-  const expand = button(container, t('sidebar.expand'))
-  expect(expand).toBe(container.querySelector('nav button'))
-  expect(expand.title).toBe(shortcutTooltip(t('sidebar.expand'), state.settings.shortcuts.sidebar))
+it('edits the open space from the pencil by its name, and offers its menu from its icon', async () => {
+  const { container, other } = setup()
+  mockMoly({ openSession: async () => {}, getOptions: async () => [] })
+  act(() => selectSpace(other.id))
+  await click(button(container, t('space.edit')))
+  expect(container.querySelector<HTMLInputElement>('dialog input')?.value).toBe('Work')
+  act(() => {
+    container
+      .querySelector('.space-tab [data-space-icon="paw"]')
+      ?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+  })
+  expect(container.querySelector('[role="menu"]')?.textContent).toContain(t('space.rename'))
+})
+
+it('focuses the chat box on a click on a space tab, and leaves the keys to the menu on a right-click', async () => {
+  const { container } = setup()
+  mockMoly({ openSession: async () => {}, getOptions: async () => [] })
+  const tab = button(container, 'Default')
+  await click(tab)
+  expect(useMoly.getState().composerFocusFor).toBe('own-session')
+  act(() => {
+    tab.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+  })
+  expect(container.querySelector('[role="menu"]')).not.toBeNull()
+  expect(useMoly.getState().composerFocusFor).toBeNull()
+})
+
+it('keeps Config and Settings at the bottom of the rail', () => {
+  const { container } = setup(true)
   const config = button(container, t('config.title'))
   const settings = button(container, t('settings.title'))
   expect(config.parentElement).toBe(settings.parentElement)
   expect(
     [...(config.parentElement?.querySelectorAll('button') ?? [])].map((item) => item.title)
   ).toEqual([t('config.title'), 'Limits · all accounts have room', t('settings.title')])
-  const updateSettings = vi.fn(async () => state.settings)
-  mockMoly({ updateSettings })
-  await click(expand)
-  expect(updateSettings).toHaveBeenCalledWith({ sidebarCollapsed: false })
 })
 
 it.each([false, true])(

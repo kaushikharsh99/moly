@@ -1679,14 +1679,16 @@ it('older prompts gain empty images and malformed stored image lists are refused
   }
 })
 
-it('loads tasks and settings saved before previews with null defaults', () => {
+it('loads tasks and settings saved before previews and sidebar resizing with their defaults', () => {
   const state = defaultState()
   state.tasks = [taskOf('old')]
   Reflect.deleteProperty(state.tasks[0], 'previewUrl')
   Reflect.deleteProperty(state.settings, 'previewWidth')
+  Reflect.deleteProperty(state.settings, 'sidebarWidth')
   const loaded = parseState(JSON.stringify(state))
   expect(loaded?.tasks[0]).not.toHaveProperty('previewUrl')
   expect(loaded?.settings.previewWidth).toBeNull()
+  expect(loaded?.settings.sidebarWidth).toBe(248)
 })
 
 it('loads settings saved before the lid choice as Sleep and refuses an unknown choice', () => {

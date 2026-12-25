@@ -1,4 +1,4 @@
-import { t } from '../../renderer/src/strings/t'
+import { listNames, t } from '../../renderer/src/strings/t'
 import { commandRisk, DELETERS } from '../command-risk'
 import {
   ASK_BEFORE,
@@ -223,8 +223,6 @@ function samePath(names: string): string {
   return before.slice(2) === after.slice(2) ? after.slice(2) : after.replace(/^b\//, '')
 }
 
-const LIST = new Intl.ListFormat('en', { style: 'long', type: 'conjunction' })
-
 export function stopEvent(
   about: StopAbout,
   taskId: string,
@@ -249,5 +247,5 @@ function stopText(about: StopAbout, matches: readonly StopMatch[]): string {
       where: more > 0 ? t('orchestrator.stop.more', { shown, count: more }) : shown
     })
   })
-  return t(`orchestrator.stop.${about}`, { what: LIST.format(parts) })
+  return t(`orchestrator.stop.${about}`, { what: listNames(parts) })
 }

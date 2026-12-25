@@ -106,7 +106,7 @@ import {
 import { messageOf } from '../../shared/errors'
 import { LocalizedError } from '../../shared/localized-error'
 import { isolationRefuses, type IsolationTarget } from '../../shared/isolation'
-import { modelessAnswer, pickOptionId } from '../../shared/permissions'
+import { modelessAnswer, pathsOf, pickOptionId } from '../../shared/permissions'
 import { isInsideWorktree } from '../worktree-fs'
 import {
   canFork,
@@ -228,6 +228,7 @@ import { readFileTail } from './task-output'
 import { memoryVerdict, MEMORY_RECHECK_MS, type GateVerdict } from './start-gate'
 import { goalPrompt, goalSnapshotOf } from './goal'
 import { retryNoticeOf } from './retry-notice'
+import { leadToRefused } from './refused-files'
 import {
   type PromptImageStash,
   promptBlocks,
@@ -5842,7 +5843,13 @@ export class SessionManager {
     const script = molyScriptTool(request.toolCall)
     const title =
       (script ? scriptDescription(request.toolCall.rawInput) : null) ?? request.toolCall.title ?? ''
-    if (isolationRefuses({ title, toolCall: request.toolCall }, refused)) {
+    const { acp, permissionEpoch } = runtime
+    const asked = { title, toolCall: request.toolCall }
+    const files = refused.length > 0 ? pathsOf(asked) : []
+    if (
+      isolationRefuses(asked, refused, platform) ||
+      (files.length > 0 && (await leadToRefused(files, refused)))
+    ) {
       runtime.transcript.notice(t('chat.isolationRefused', { title }))
       // Without a reject option, cancelling is the only answer that keeps the call from running.
       const reject = pickOptionId(options, 'reject')
@@ -5856,7 +5863,6 @@ export class SessionManager {
       if (allow) return { outcome: { outcome: 'selected', optionId: allow } }
     }
     if (modeless) {
-      const { acp, permissionEpoch } = runtime
       const running = this.runningPolicy(sessionId)
       const policy = running === 'full' && session.policy !== 'full' ? 'ask' : running
       const inside =

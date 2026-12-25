@@ -50,9 +50,22 @@ export function SpaceDialog({
       onClose={onClose}
       closedby="any"
       aria-label={t(space ? 'space.edit' : 'space.create')}
-      className="m-auto w-[400px] rounded-[10px] bg-bg p-4 text-fg shadow-pop backdrop:bg-scrim"
+      className="m-auto w-[400px] overflow-hidden rounded-[16px] bg-bg p-0 text-fg shadow-pop backdrop:bg-scrim"
     >
-      <form onSubmit={(event) => void submit(event)} className="grid gap-4">
+      <div
+        role="group"
+        aria-label={t('space.preview')}
+        className="space-hero"
+        style={{ '--space-color': `var(--space-${look.color})` } as CSSProperties}
+      >
+        <span className="space-tile">
+          <SpaceMark key={look.icon} space={look} />
+        </span>
+        <span className="max-w-full truncate text-[17px] font-semibold">
+          {name.trim() || t('space.new')}
+        </span>
+      </div>
+      <form onSubmit={(event) => void submit(event)} className="grid gap-4 p-4">
         <label className="field">
           {t('space.name')}
           <input
@@ -63,22 +76,12 @@ export function SpaceDialog({
           />
         </label>
         <div className="grid gap-2">
-          <span className="text-muted">{t('space.icon')}</span>
+          <span className="font-medium">{t('space.icon')}</span>
           <SpaceIconPicker value={look} onChange={changeLook} disabled={busy} />
         </div>
         <div className="grid gap-2">
-          <span className="text-muted">{t('space.color')}</span>
+          <span className="font-medium">{t('space.color')}</span>
           <SpaceColorPicker value={look} onChange={changeLook} disabled={busy} />
-        </div>
-        <div
-          aria-label={t('space.preview')}
-          className="window-frame rounded-xl p-3"
-          style={{ '--space-color': `var(--space-${look.color})` } as CSSProperties}
-        >
-          <div className="flex items-center gap-2 rounded-lg bg-bg p-3">
-            <SpaceMark space={look} />
-            {name.trim() || t('space.new')}
-          </div>
         </div>
         {error && (
           <p role="alert" className="text-st-error">

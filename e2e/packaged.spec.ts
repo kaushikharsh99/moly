@@ -137,43 +137,57 @@ test('a second bundle launch exits and reopens the first window', async () => {
 
 for (const kind of ['claude', 'codex'] as const) {
   test(`the ${kind} adapter initializes from inside the bundle`, async () => {
-    const command = await adapterCommand(kind, await resolveShellPath(), runner)
-    const bundled = join(packaged.appRoot, 'node_modules', ADAPTER_BIN[kind])
-    const args = command.args.map((arg) => (arg.endsWith(ADAPTER_BIN[kind]) ? bundled : arg))
-    // The app writes this wrapper into the home only at start, which this check skips.
-    const guards = mkdtempSync(join(tmpdir(), 'moly-packaged-guards-'))
-    const paths = bundledGuardPaths(guards)
-    await installGuards(paths)
-    const env =
-      kind === 'codex' ? { ...command.env, CODEX_PATH: paths.codexWrapperFile } : command.env
-    const child = spawnProcess(command.command, args, {
-      cwd: packaged.cwd,
-      env,
-      detached: true,
-      stdio: ['pipe', 'pipe', 'pipe']
-    })
-    let stderr = ''
-    child.stderr.on('data', (chunk: Buffer) => {
-      stderr += chunk.toString()
-    })
-    const connection = client({ name: 'moly-package-check' }).connect(
-      ndJsonStream(
-        Writable.toWeb(child.stdin),
-        Readable.toWeb(child.stdout) as ReadableStream<Uint8Array>
-      )
-    )
-    child.once('error', (error) => connection.close(error))
-    child.once('exit', () => connection.close(new Error(`Adapter exited: ${stderr}`)))
+    // Read before MOLY_HOME is set: the worker keeps the first login shell's env for later tests.
+    const shellPath = await resolveShellPath()
+    // Outside Electron Moly's home, which the CLI lookup reads, comes only from MOLY_HOME.
+    const home = mkdtempSync(join(tmpdir(), 'moly-packaged-home-'))
+    const previousHome = process.env['MOLY_HOME']
+    process.env['MOLY_HOME'] = home
     try {
-      const result = await connection.agent.request(methods.agent.initialize, {
-        protocolVersion: 1,
-        clientCapabilities: {}
+      const command = await adapterCommand(kind, shellPath, runner)
+      const bundled = join(packaged.appRoot, 'node_modules', ADAPTER_BIN[kind])
+      const args = command.args.map((arg) => (arg.endsWith(ADAPTER_BIN[kind]) ? bundled : arg))
+      // The app writes the Codex wrapper into its home at its start and before agent starts; this
+      // check does neither.
+      await installGuards(bundledGuardPaths(home))
+      const child = spawnProcess(command.command, args, {
+        cwd: packaged.cwd,
+        env: command.env,
+        detached: true,
+        stdio: ['pipe', 'pipe', 'pipe']
       })
-      expect(result.protocolVersion).toBe(1)
+      const closed = new Promise((done) => child.once('close', done))
+      let stderr = ''
+      child.stderr.on('data', (chunk: Buffer) => {
+        stderr += chunk.toString()
+      })
+      const connection = client({ name: 'moly-package-check' }).connect(
+        ndJsonStream(
+          Writable.toWeb(child.stdin),
+          Readable.toWeb(child.stdout) as ReadableStream<Uint8Array>
+        )
+      )
+      child.once('error', (error) => connection.close(error))
+      child.once('exit', () => connection.close(new Error('Adapter exited')))
+      try {
+        const result = await connection.agent.request(methods.agent.initialize, {
+          protocolVersion: 1,
+          clientCapabilities: {}
+        })
+        expect(result.protocolVersion).toBe(1)
+      } catch (error) {
+        // The connection drops when stdout ends; stderr, which says why, is whole only at close.
+        await stopProcessTree(child)
+        await closed
+        throw new Error(`Adapter failed: ${stderr}`, { cause: error })
+      } finally {
+        connection.close()
+        await stopProcessTree(child)
+      }
     } finally {
-      connection.close()
-      await stopProcessTree(child)
-      rmSync(guards, { recursive: true, force: true })
+      if (previousHome === undefined) delete process.env['MOLY_HOME']
+      else process.env['MOLY_HOME'] = previousHome
+      rmSync(home, { recursive: true, force: true })
     }
   })
 }
