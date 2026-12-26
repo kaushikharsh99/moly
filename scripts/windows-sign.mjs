@@ -8,7 +8,7 @@ import { createReadStream, createWriteStream } from 'node:fs'
 import { chmod, lstat, mkdtemp, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { createConnection } from 'node:net'
 import { tmpdir } from 'node:os'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, resolve as absolute } from 'node:path'
 import { redact } from './mac-release-core.mjs'
 import { run } from './mac-steps.mjs'
 
@@ -19,7 +19,7 @@ export const MAX_SIGN_FILE_BYTES = 512 * 1024 * 1024
 const MAX_RESPONSE_LINE_BYTES = 4096
 
 // CodeSignTool can print a failure and still exit with code 0.
-const FAILURE = /Error|Exception|Missing required option|Unmatched arguments/
+const FAILURE = /Error|Exception|Missing required option|Unmatched arguments|cannot be signed/
 
 /** @typedef {{ tool: string; username: string; password: string; credentialId: string; totpSecret: string }} EsignerSetup */
 
@@ -124,16 +124,19 @@ function javaEnv(env, tool) {
  * @param {EsignerSetup} setup
  */
 export async function signWithEsigner(file, setup) {
-  const jar = await codeSignToolJar(setup.tool)
+  const tool = absolute(setup.tool)
+  const jar = await codeSignToolJar(tool)
   const dir = await mkdtemp(join(tmpdir(), 'moly-sign-'))
   const argFile = join(dir, 'sign.args')
   try {
-    await writeFile(argFile, `${signArgFileContent(setup, file)}\n`, {
+    await writeFile(argFile, `${signArgFileContent(setup, absolute(file))}\n`, {
       encoding: 'utf8',
       mode: 0o600
     })
+    // CodeSignTool logs to ./logs and prints an exception where it cannot.
     const result = await run('java', signArgs(jar, argFile), {
-      env: javaEnv(process.env, setup.tool)
+      cwd: dir,
+      env: javaEnv(process.env, tool)
     }).catch((error) => {
       throw new Error(
         `could not start java to sign ${basename(file)}; CodeSignTool needs Java 11 or newer: ${redact(error instanceof Error ? error.message : String(error), secretsOf(setup))}`

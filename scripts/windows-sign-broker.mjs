@@ -328,16 +328,16 @@ export async function startSigningBroker({
       const target = join(jobDir, 'target.exe')
       const received = await receiveToFile(socket, target, maxBytes, idleTimeoutMs)
       if (received.aborted) return
+      if (received.tooLarge) {
+        errorToSend = `request size must be between 1 and ${maxBytes} bytes.`
+        return
+      }
       if (received.writeError) {
         errorToSend = received.writeError.message
         return
       }
       if (received.received === 0) {
         errorToSend = 'request is empty.'
-        return
-      }
-      if (received.tooLarge) {
-        errorToSend = `request size must be between 1 and ${maxBytes} bytes.`
         return
       }
       if (!(await isPeFile(target, received.received))) {
@@ -364,7 +364,10 @@ export async function startSigningBroker({
       if (headerSent) {
         if (!socket.destroyed) socket.destroy()
       } else {
-        errorToSend = redact(error instanceof Error ? error.message : String(error), secrets)
+        const reason = redact(error instanceof Error ? error.message : String(error), secrets)
+        // The client reads a short reply only, so the log carries the tool's whole output.
+        console.error(reason)
+        errorToSend = reason.split('\n', 1)[0] ?? ''
       }
     } finally {
       if (jobDir) await rm(jobDir, { recursive: true, force: true })

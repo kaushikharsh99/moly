@@ -89,12 +89,12 @@ export async function packageWith(configOf, secrets) {
  * those secrets masked; without, it is only returned.
  * @param {string} command
  * @param {string[]} args
- * @param {{ env?: NodeJS.ProcessEnv; echo?: string[] }} [options]
+ * @param {{ env?: NodeJS.ProcessEnv; echo?: string[]; cwd?: string }} [options]
  * @returns {Promise<{ code: number; stdout: string; stderr: string }>}
  */
-export function run(command, args, { env = process.env, echo } = {}) {
+export function run(command, args, { env = process.env, echo, cwd } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { env, stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = spawn(command, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] })
     /** @type {{ stdout: string[]; stderr: string[] }} */
     const lines = { stdout: [], stderr: [] }
     const streams = /** @type {const} */ (['stdout', 'stderr']).map(

@@ -2,7 +2,7 @@ import { chmod, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promis
 import { createConnection } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { isPeFile, startSigningBroker } from '../../scripts/windows-sign-broker.mjs'
 import { CODE_SIGN_TOOL_VAR, esignerSetup, signOverSocket } from '../../scripts/windows-sign.mjs'
 
@@ -263,6 +263,34 @@ describe('startSigningBroker and signOverSocket', () => {
       expect(message).not.toContain(setup.credentialId)
       expect(message).not.toContain(setup.totpSecret)
     } finally {
+      await broker.close()
+    }
+  })
+
+  it('answers a long failure with its first line and logs all of it without the secrets', async () => {
+    const socketPath = join(dir, 'sign.sock')
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const broker = await startSigningBroker({
+      socketPath,
+      setup,
+      sign: async () => {
+        throw new Error(
+          `CodeSignTool did not sign target.exe (exit code 0):\n${'\tat a.Java.frame(A.java:1)\n'.repeat(400)}for ${setup.password}`
+        )
+      }
+    })
+    try {
+      const target = join(dir, 'Moly.exe')
+      await writeFile(target, fakePe())
+      await expect(signOverSocket(target, socketPath)).rejects.toThrow(
+        'CodeSignTool did not sign target.exe (exit code 0)'
+      )
+      const log = logged.mock.calls.join('\n')
+      expect(log.match(/A\.java:1/g)).toHaveLength(400)
+      expect(log).toContain('\nfor ')
+      expect(log).not.toContain(setup.password)
+    } finally {
+      logged.mockRestore()
       await broker.close()
     }
   })
