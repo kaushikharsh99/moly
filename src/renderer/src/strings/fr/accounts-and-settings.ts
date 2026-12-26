@@ -400,7 +400,9 @@ export const accountsAndSettings: Pick<Translation<'fr'>, KeysOf<'accounts-and-s
       frozen: 'Pas de changement : un compte {agent} avec de la marge est gelé.',
       needSignIn:
         'Pas de changement : un compte {agent} avec de la marge doit se reconnecter (Comptes).',
-      failedRecently: 'Pas de changement : le passage sur un autre compte {agent} a échoué.'
+      failedRecently: 'Pas de changement : le passage sur un autre compte {agent} a échoué.',
+      compareLimit:
+        'Pas de changement : la comparaison utilise déjà autant de comptes que vous l’autorisez (Réglages › Comparer des agents).'
     }
   },
   identity: {

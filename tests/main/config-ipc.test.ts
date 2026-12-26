@@ -140,7 +140,7 @@ it('picks folder/archive sources and imports selected skills through IPC into a 
   mkdirSync(folder)
   writeFileSync(join(folder, 'SKILL.md'), skillMarkdown('imported', 'Test import'))
   vi.mocked(dialog.showOpenDialog).mockResolvedValueOnce({ canceled: false, filePaths: [folder] })
-  expect(await call('pickSkillSource')).toBe(folder)
+  expect(await call('pickSkillSource', 'any')).toBe(folder)
   expect(dialog.showOpenDialog).toHaveBeenLastCalledWith(
     expect.objectContaining({
       properties: ['openFile', 'openDirectory'],
@@ -148,7 +148,15 @@ it('picks folder/archive sources and imports selected skills through IPC into a 
     })
   )
   vi.mocked(dialog.showOpenDialog).mockResolvedValueOnce({ canceled: true, filePaths: [] })
-  expect(await call('pickSkillSource')).toBeNull()
+  expect(await call('pickSkillSource', 'folder')).toBeNull()
+  expect(dialog.showOpenDialog).toHaveBeenLastCalledWith(
+    expect.objectContaining({ properties: ['openDirectory'] })
+  )
+  vi.mocked(dialog.showOpenDialog).mockResolvedValueOnce({ canceled: true, filePaths: [] })
+  expect(await call('pickSkillSource', 'zip')).toBeNull()
+  expect(dialog.showOpenDialog).toHaveBeenLastCalledWith(
+    expect.objectContaining({ properties: ['openFile'] })
+  )
   const input = { kind: 'folder', location: folder }
   expect(await call('inspectSkillSource', input)).toMatchObject([
     { name: 'imported', exists: false }

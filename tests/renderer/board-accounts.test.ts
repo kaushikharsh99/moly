@@ -7,7 +7,7 @@ import { useMoly } from '../../src/renderer/src/store'
 import { clockTime, resetTime } from '../../src/renderer/src/format'
 import { accountLimitReset, boardAccounts } from '../../src/renderer/src/limits'
 import { t } from '../../src/renderer/src/strings/t'
-import { button, click, mockMoly, render } from '../fixtures/dom'
+import { button, click, flush, mockMoly, render } from '../fixtures/dom'
 import type { LimitSnapshot, UsageFailureKind } from '../../src/shared/types'
 
 const initial = useMoly.getState()
@@ -148,6 +148,68 @@ it.each(['codexMissing', 'unauthorized', 'error'] as const)(
     expect(useMoly.getState().appError).toBeNull()
   }
 )
+
+it('disables Retry with a loading indicator while refreshing and re-enables after resolving', async () => {
+  const { state } = setup()
+  useMoly.setState({ limits: [], accountHealth: {} })
+  let finish!: (value: UsageFailureKind | null) => void
+  const refreshLimits = vi.fn(
+    () =>
+      new Promise<UsageFailureKind | null>((resolve) => {
+        finish = resolve
+      })
+  )
+  mockMoly({ refreshLimits })
+  const { container } = render(createElement(BoardAccounts, { state }))
+  const row = accountRow(container, 'codex account')
+  const retry = button(row, t('common.retry'))
+  expect(retry.disabled).toBe(false)
+  expect(retry.getAttribute('aria-busy')).toBeNull()
+  expect(retry.querySelector('svg')).toBeNull()
+
+  await click(retry)
+  expect(retry.disabled).toBe(true)
+  expect(retry.getAttribute('aria-busy')).toBe('true')
+  expect(retry.querySelector('svg.animate-spin')).not.toBeNull()
+
+  await click(retry)
+  expect(refreshLimits).toHaveBeenCalledTimes(1)
+
+  finish('error')
+  await flush()
+  const settled = button(row, t('common.retry'))
+  expect(settled.disabled).toBe(false)
+  expect(settled.getAttribute('aria-busy')).toBeNull()
+  expect(settled.querySelector('svg')).toBeNull()
+  expect(row.textContent).toContain(t('errors.usage.error'))
+})
+
+it('re-enables Retry and clears the loading indicator if refreshLimits rejects', async () => {
+  const { state } = setup()
+  useMoly.setState({ limits: [], accountHealth: {} })
+  let rejectRequest!: (reason?: unknown) => void
+  const refreshLimits = vi.fn(
+    () =>
+      new Promise<UsageFailureKind | null>((_, reject) => {
+        rejectRequest = reject
+      })
+  )
+  mockMoly({ refreshLimits })
+  const { container } = render(createElement(BoardAccounts, { state }))
+  const row = accountRow(container, 'codex account')
+  const retry = button(row, t('common.retry'))
+
+  await click(retry)
+  expect(retry.disabled).toBe(true)
+  expect(retry.getAttribute('aria-busy')).toBe('true')
+
+  rejectRequest(new Error('network down'))
+  await flush()
+  const settled = button(row, t('common.retry'))
+  expect(settled.disabled).toBe(false)
+  expect(settled.getAttribute('aria-busy')).toBeNull()
+  expect(settled.querySelector('svg')).toBeNull()
+})
 
 it('orders the closest to a limit first using either window, then decreasing usage, with unknown usage last', () => {
   const { state, snapshots } = setup()

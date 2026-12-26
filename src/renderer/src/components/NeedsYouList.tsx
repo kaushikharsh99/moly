@@ -4,6 +4,7 @@ import { removalUnfinished } from '../../../shared/sessions'
 import type { AppState, Session } from '../../../shared/types'
 import { askToFix, askToTryAgain, hideNeedsYou, hidePullRow } from '../board-answers'
 import { bulkRefusal, pendingQuestion, pickReason, type BulkRefusal } from '../board-model'
+import type { BoardComparison } from '../board-comparisons'
 import type { LedNeed } from '../board-orchestrators'
 import { ageLabel, errorMessage } from '../format'
 import { useNow } from '../hooks'
@@ -13,6 +14,7 @@ import { run, select, useMoly } from '../store'
 import { t } from '../strings/t'
 import { AgentLogo } from './AgentLogo'
 import type { AskWho } from './AskParts'
+import { ComparisonReady } from './BoardComparisons'
 import { PickBox } from './PickBox'
 import { LedNeedCard } from './BoardOrchestrators'
 import { FailedTurnButton } from './FailedTurnButton'
@@ -37,12 +39,14 @@ export function NeedsYouList({
   state,
   rows,
   led,
+  compared,
   pulls,
   filtered
 }: {
   state: AppState
   rows: NeedsYou[]
   led: LedNeed[]
+  compared: BoardComparison[]
   pulls: PullRow[]
   filtered: boolean
 }): React.JSX.Element {
@@ -50,9 +54,10 @@ export function NeedsYouList({
   const fresh = useArrivals([
     ...led.map(({ key }) => key),
     ...rows.map(rowKey),
+    ...compared.map(({ id }) => id),
     ...pulls.map(({ key }) => key)
   ])
-  if (rows.length === 0 && led.length === 0 && pulls.length === 0)
+  if (rows.length === 0 && led.length === 0 && compared.length === 0 && pulls.length === 0)
     return (
       <p className="flex h-9 items-center gap-2 text-xs text-muted">
         <StatusGlyph state="done" />
@@ -69,7 +74,7 @@ export function NeedsYouList({
       <NeedsYouItem row={row} state={state} filtered={filtered} now={now} />
     </Arrival>
   )
-  const cards = led.length + asks.length
+  const cards = led.length + asks.length + compared.length
   return (
     <>
       {cards > 0 && (
@@ -80,6 +85,11 @@ export function NeedsYouList({
             </Arrival>
           ))}
           {asks.map(item)}
+          {compared.map((comparison) => (
+            <Arrival key={comparison.id} fresh={fresh.has(comparison.id)}>
+              <ComparisonReady comparison={comparison} filtered={filtered} now={now} />
+            </Arrival>
+          ))}
         </ul>
       )}
       {results.length > 0 && (

@@ -11,21 +11,27 @@ export function BoardTitle({
   shortcuts,
   spaces,
   spaceName,
+  comparisonTitle,
   searchable
 }: {
   shortcuts: Shortcuts
   spaces: Space[]
   spaceName?: string
+  comparisonTitle?: string
   /** The open sidebar has its own search button right beside this row. */
   searchable: boolean
 }): React.JSX.Element {
   const view = useMoly((store) => store.boardView)
+  const compared = comparisonTitle !== undefined
+  const parts = compared ? [comparisonTitle] : boardTitleParts(view, spaces)
   return (
     <>
-      <h1 className="shrink-0">{spaceName ?? t('board.title')}</h1>
+      <h1 className="shrink-0">
+        {compared ? t('compare.title') : (spaceName ?? t('board.title'))}
+      </h1>
       {spaceName === undefined && (
         <span className="-ml-2 flex min-w-0 items-center text-muted">
-          {boardTitleParts(view, spaces).map((part, index) => (
+          {parts.map((part, index) => (
             <Fragment key={index}>
               <span className="sep">{'·'}</span>
               <span className="truncate">{part}</span>

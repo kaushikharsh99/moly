@@ -12,6 +12,7 @@ import { HANDOFF_PROMPT } from '../../src/main/accounts/switch-account'
 import { Notifier } from '../../src/main/notifier'
 import { StateStore } from '../../src/main/store'
 import { ControlledAgent } from '../fixtures/controlled-agent'
+import { comparisonFor, memberFor } from '../fixtures/comparison'
 import { sessionOf, taskOf } from '../fixtures/session'
 import type { UpdateEnvelope } from '../../src/main/agents/air'
 import type { ChatItem, MolyEvent, TurnEnd } from '../../src/shared/types'
@@ -1094,4 +1095,56 @@ it('says the switch failed once when a switch started on a limit fails', async (
   expect(reasons()).toEqual(['Not switched: switching to another Claude account failed.'])
   await reply('again')
   expect(reasons()).toHaveLength(1)
+})
+
+function compareWith(maxAccounts: 2 | 3): void {
+  store.update((d) => {
+    d.settings.compare.maxAccounts = maxAccounts
+    d.comparisons = [
+      comparisonFor([
+        memberFor('claude', { accountId: 'A', taskId: 'task', sessionId: 's' }),
+        memberFor('codex', { accountId: 'X', taskId: null, sessionId: null })
+      ])
+    ]
+  })
+}
+
+it('keeps a compared agent waiting rather than take its comparison over the account limit', async () => {
+  await threshold()
+  compareWith(2)
+  await writeFile(join(root, 'A', 'fake-limit'), String((now + 7200000) / 1000))
+  await reply('go')
+  const until = new Date(now + 7200000).toISOString()
+  expect(store.get().sessions[0]).toMatchObject({ accountId: 'A', pausedUntil: until })
+  expect(reasons()).toEqual([
+    'Not switched: the comparison already uses as many accounts as you allow (Settings › Compare agents).'
+  ])
+  expect(offers()).toEqual([])
+  pauseService.recheck()
+  await manager.transition('s', async () => {})
+  expect(store.get().sessions[0].accountId).toBe('A')
+})
+
+it('goes on once the author raises the limit, and remembers the account it left', async () => {
+  await threshold()
+  compareWith(2)
+  await writeFile(join(root, 'A', 'fake-limit'), String((now + 7200000) / 1000))
+  await reply('go')
+  store.update((d) => {
+    d.settings.compare.maxAccounts = 3
+  })
+  const done = ended('s', (e) => e.origins.includes('continue'))
+  pauseService.recheck()
+  await done
+  expect(store.get().sessions[0]).toMatchObject({ accountId: 'B', pausedUntil: null })
+  expect(store.get().comparisons[0].leftAccounts).toEqual(['A'])
+})
+
+it('refuses an automatic switch another agent of the comparison was faster than, never the author', async () => {
+  await threshold()
+  compareWith(2)
+  await expect(manager.switchAccount('s', 'B', { from: 'A' })).rejects.toThrow('Not switched')
+  expect(store.get().sessions[0].accountId).toBe('A')
+  await manager.switchAccount('s', 'B')
+  expect(store.get().sessions[0].accountId).toBe('B')
 })

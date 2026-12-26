@@ -72,7 +72,6 @@ async function evalCdp(page: Page, taskId: string, expression: string): Promise<
 }
 
 test('light/dark override', async () => {
-  test.setTimeout(90000)
   const fixture = await openFixture()
   const { page } = fixture.launched
   const { preview, taskId, sessionId } = fixture

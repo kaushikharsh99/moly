@@ -104,6 +104,232 @@ export const orchestrator: Pick<Translation<'es'>, KeysOf<'orchestrator'>> = {
       stop: 'Detener'
     }
   },
+  compare: {
+    title: 'Comparación',
+    taskTitle: '{title} · {agent}',
+    held: 'Este trabajo aún se está comparando. Primero elige un resultado o recházalos todos.',
+    discarding: 'Este worktree se está eliminando',
+    remoteChanged:
+      'El remoto de este proyecto se añadió o se quitó desde que empezaron los agentes, así que elegir ahora hace otra cosa. Elige de nuevo para ver qué.',
+    notCompared: '{agent} no participa en esta comparación.',
+    notReady: '{agent} aún no tiene un resultado que usar.',
+    nothingToMerge:
+      '{agent} no hizo ningún commit que no esté ya en tu carpeta local, así que no hay nada que fusionar.',
+    nothingToKeep: '{agent} no cambió nada, así que no hay nada que conservar.',
+    decided: 'Ya decidiste esta comparación.',
+    undecided: 'Primero elige un resultado o recházalos todos.',
+    discardFailed: 'No se pudo eliminar el worktree de {agent}: {message}',
+    cutOff: 'Moly se cerró antes de poder arrancar este agente.',
+    overLimit:
+      'Tu límite es de {limit} cuentas por comparación. Deja fuera a un agente o súbelo en Ajustes › Comparar agentes.',
+    needsPreset:
+      'Tus ajustes piden un preajuste de revisión. Elige uno o cámbialo en Ajustes › Comparar agentes.',
+    noPresets:
+      'Tus ajustes piden un preajuste de revisión y todavía no hay ninguno. Crea uno en Skill Manager o cámbialo en Ajustes › Comparar agentes.',
+    start: {
+      agents: 'Comparar agentes',
+      about:
+        'Encarga el mismo trabajo a 2 o 3 agentes, cada uno en su propio worktree. Moly ejecuta las pruebas del proyecto en cada resultado y tú eliges cuál conservar.',
+      text: 'Qué construir',
+      textPlaceholder: 'Describe el trabajo. Todos los agentes reciben las mismas palabras.',
+      choose: 'Agentes (2 o 3)',
+      pickMore: 'Elige al menos 2 agentes para comparar.',
+      accounts: 'Cuentas',
+      accountOf: 'Cuenta para {agent}',
+      createsBranches: {
+        one: 'Crea {count} rama desde',
+        many: 'Crea {count} ramas desde'
+      },
+      uses: {
+        one: 'Usa {count} cuenta de tu límite de {limit}',
+        many: 'Usa {count} cuentas de tu límite de {limit}'
+      },
+      submit: { one: 'Iniciar {count} agente', many: 'Iniciar {count} agentes' }
+    },
+    settings: {
+      title: 'Comparar agentes',
+      lead: 'Encarga el mismo trabajo a 2 o 3 agentes y quédate con un resultado. Así empieza una comparación nueva.',
+      agents: 'Agentes que comparar',
+      agentsLine: 'Una comparación nueva empieza con estos. Elige 2 o 3.',
+      noAccount: '{agent} no tiene cuenta, así que la comparación empieza sin él.',
+      checks: 'Verificaciones',
+      preset: 'Preajuste de revisión',
+      presetLine: 'Una comparación nueva empieza con él. Edita los preajustes en Skill Manager.',
+      presetGone: 'El preajuste elegido aquí ya no existe. Elige otro.',
+      editPresets: 'Editar en Skill Manager',
+      needsPreset: 'Usar siempre un preajuste de revisión',
+      needsPresetLine:
+        'Una comparación solo empieza con un preajuste de revisión, así cada resultado muestra qué encontraron las verificaciones.',
+      noPresets: 'Todavía no hay preajustes de revisión. Crea primero uno en Skill Manager.',
+      usage: 'Uso',
+      maxAccounts: 'Cuentas que puede usar',
+      maxAccountsLine:
+        'Cada agente trabaja con su propia cuenta. Si cambiar a otra cuenta hiciera que la comparación pasara de este número, el agente espera a que se restablezca su límite.',
+      accounts: 'Tus cuentas ahora',
+      noAccounts: 'Aún no hay cuentas. Añádelas en Ajustes › Cuentas.'
+    },
+    comparing: { one: 'Comparando {count} agente', many: 'Comparando {count} agentes' },
+    ready: {
+      one: '{count} resultado listo para comparar',
+      many: '{count} resultados listos para comparar'
+    },
+    noneReady: 'Ningún agente terminó con un resultado que usar',
+    unfinished: 'Tu decisión aún se está aplicando',
+    results: 'Comparar resultados',
+    open: 'Abrir comparación',
+    menu: 'Acciones de la comparación {title}',
+    remove: 'Quitar de la lista',
+    state: {
+      starting: 'Arrancando',
+      running: 'Trabajando',
+      waiting: 'Te espera',
+      paused: 'En pausa',
+      finished: 'Terminado',
+      stopped: 'Detenido',
+      failed: 'Falló',
+      removed: 'Eliminado',
+      merged: 'Fusionado',
+      undone: 'Fusión deshecha',
+      kept: 'Conservado',
+      discarded: 'Descartado'
+    },
+    page: {
+      intro:
+        'Los agentes hacen el mismo trabajo, cada uno en su propio worktree. Lee qué hizo cada uno y elige cuál conservar.',
+      rejectAll: 'Rechazar todos',
+      workedFor: 'trabajó {time}',
+      account: 'con {account}',
+      report: 'Qué dice {agent} que hizo',
+      noReport: '{agent} no dejó un mensaje final.',
+      notDone: '{agent} aún no ha terminado.',
+      whyFailed: 'Por qué se detuvo',
+      notStarted: 'Moly no pudo arrancar este agente',
+      openChat: 'Abrir chat',
+      tryIt: 'Probarlo',
+      use: 'Usar este',
+      stillWorking: 'Podrás usar este resultado cuando {agent} haya trabajado en él y se detenga.',
+      deletedNote: 'El worktree, su rama y sus chats están eliminados.',
+      kept: 'Fusionado en tu carpeta local.',
+      undoneNote: 'La fusión se deshizo. El worktree y su rama siguen aquí.',
+      goesOn: 'Sigue como un worktree normal.',
+      undo: 'Deshacer esta fusión'
+    },
+    result: {
+      suggested: 'Sugerido',
+      why: {
+        only: '{agent} es el único con trabajo en commits que pasó una verificación y no falló ninguna. Tú decides.',
+        checks: '{agent} pasó más verificaciones. Tú decides.',
+        remarks:
+          '{agent} pasó tantas verificaciones como cualquier otro y dejó menos observaciones pendientes. Tú decides.'
+      },
+      changed: 'Qué cambió',
+      open: 'Qué queda pendiente',
+      saidBy: 'en palabras de {agent}',
+      openUnsaid: '{agent} no dijo qué dejó pendiente.',
+      files: { one: '{count} archivo cambiado', many: '{count} archivos cambiados' },
+      noFiles: 'Ningún commit cambia un archivo.',
+      moreFiles: { one: 'Mostrar {count} archivo más', many: 'Mostrar {count} archivos más' },
+      unlisted: { one: 'y {count} archivo más', many: 'y {count} archivos más' },
+      binary: 'no es texto',
+      uncommitted: {
+        one: '{count} archivo aún no está guardado en git.',
+        many: '{count} archivos aún no están guardados en git.'
+      },
+      checks: 'Verificaciones',
+      noReview: 'No se ejecutó ninguna verificación del preajuste.',
+      review: 'Verificación',
+      step: {
+        passed: 'Pasó',
+        'self-check': 'Verificó su propio trabajo',
+        skipped: 'Omitida',
+        waiting: 'Aún sin hacer'
+      },
+      stuck: 'Se detuvo antes de acabar',
+      remarks: 'Observaciones',
+      fixed: { one: '{count} corregida', many: '{count} corregidas' },
+      left: { one: '{count} pendiente', many: '{count} pendientes' },
+      tests: 'Pruebas',
+      testsPassed: { one: '{count} pasó', many: '{count} pasaron' },
+      testsFailed: 'Fallaron {failed} de {total}',
+      testsAllPassed: 'Pasaron',
+      testsBroken: 'Fallaron',
+      testsNext: 'Aún sin ejecutar',
+      runTests: 'Ejecutar las pruebas otra vez',
+      noTests: {
+        uncommitted: 'No se ejecutaron pruebas: no todo el trabajo está en commits.',
+        noCommand: 'No se ejecutaron pruebas: el proyecto no tiene un comando de pruebas.',
+        dependencies: 'No se ejecutaron pruebas: los paquetes del proyecto no están instalados.',
+        timedOut: 'Las pruebas no terminaron a tiempo.',
+        notStarted: 'No se pudieron iniciar las pruebas.',
+        unknown: 'No se ejecutaron pruebas.'
+      },
+      verdict: {
+        passed: { one: '{count} verificación pasó', many: '{count} verificaciones pasaron' },
+        failed: { one: '{count} verificación falló', many: '{count} verificaciones fallaron' },
+        left: { one: '{count} observación pendiente', many: '{count} observaciones pendientes' },
+        waiting: 'Verificaciones sin acabar'
+      }
+    },
+    refused: {
+      title: 'El trabajo de {agent} no se fusionó y no se eliminó nada.',
+      clash:
+        'Tu carpeta cambió en los mismos sitios que el trabajo de {agent}, así que git no puede combinarlos. Elige otro resultado o pide a {agent} en su chat que corrija el conflicto.',
+      inFolder: 'Tu carpeta local ya tiene el trabajo de {agent}.',
+      retry: 'Reintentar'
+    },
+    banner: {
+      merging: 'Fusionando el resultado de {agent}…',
+      discarding: 'Eliminando los worktrees que no conservaste…',
+      finish: 'Terminar de eliminar',
+      merged: 'El resultado de {agent} está fusionado en tu carpeta local.',
+      mergedNote:
+        'Los demás worktrees, sus ramas y sus chats están eliminados. Lo que informó cada agente se conserva aquí.',
+      asking: 'Pidiendo a {agent} que siga con su rama…',
+      kept: 'Conservaste el resultado de {agent}.',
+      undone: 'La fusión de {agent} se deshizo.',
+      undoneNote:
+        'Tu carpeta local está como antes. El worktree de {agent} sigue aquí; los resultados eliminados no vuelven.',
+      rejected: 'Rechazaste todos los resultados. No se fusionó nada.',
+      rejectedNote:
+        'Todos los worktrees, sus ramas y sus chats están eliminados. Lo que informó cada agente se conserva aquí.'
+    },
+    pick: {
+      title: '¿Fusionar el resultado de {agent}?',
+      merge: 'Moly fusiona la rama {branch} en tu carpeta local.',
+      deletes:
+        'Después elimina el worktree, la rama y los chats de todos los demás agentes ({agents}), incluidos los archivos sin commit. No vuelven, ni siquiera al deshacer la fusión.',
+      stops: 'Los agentes que siguen trabajando se detienen.',
+      refused: 'Si la fusión no se puede hacer, no se elimina nada.',
+      confirm: 'Fusionar el resultado de {agent}',
+      busy: 'Fusionando…'
+    },
+    keep: {
+      title: '¿Conservar el resultado de {agent}?',
+      manual:
+        'Moly conserva la rama {branch}. No se sube ni se fusiona nada; eso queda en tus manos.',
+      pr: 'Moly conserva la rama {branch} y pide a {agent} que la suba y abra un pull request.',
+      'pr-auto':
+        'Moly conserva la rama {branch} y pide a {agent} que la suba, abra un pull request y lo fusione cuando pasen sus verificaciones.',
+      direct:
+        'Moly conserva la rama {branch} y pide a {agent} que la fusione en la rama principal del proyecto y la suba.',
+      deletes:
+        'Moly elimina el worktree, la rama y los chats de todos los demás agentes ({agents}), incluidos los archivos sin commit. No vuelven.',
+      confirm: 'Conservar el resultado de {agent}',
+      busy: 'Conservando…'
+    },
+    reject: {
+      title: '¿Rechazar todos los resultados?',
+      body: 'No se fusiona nada. Moly elimina todos los worktrees, ramas y chats de esta comparación, incluidos los archivos sin commit. Esto no se puede deshacer.',
+      confirm: 'Rechazar todos',
+      busy: 'Eliminando…'
+    },
+    undo: {
+      title: '¿Deshacer la fusión de {agent}?',
+      body: 'Moly deja tu carpeta local como estaba antes de la fusión. El worktree de {agent} se queda. Los resultados que no conservaste se eliminaron y no vuelven.',
+      confirm: 'Deshacer esta fusión',
+      busy: 'Deshaciendo…'
+    }
+  },
   startGate: {
     queued: 'En cola: {reason}',
     notStarted: 'Agente no iniciado: {reason}',
@@ -1050,6 +1276,7 @@ export const orchestrator: Pick<Translation<'es'>, KeysOf<'orchestrator'>> = {
         many: '{count} tareas en marcha'
       },
       finished: '{count} terminadas',
+      opening: 'Abriendo…',
       ledBy: 'Lo dirige el orquestador de {project}',
       checks: '{word} · {done}/{total}',
       sessions: 'Sesiones de {task}',

@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.1.6 · 2026-12-26
+
+### New
+
+- **Compare agents: give two or three agents the same work, see what each one changed and how its checks and tests went, and keep one result.**
+
+### Improved
+
+- **The limits button at the bottom of the sidebar shows which agent its usage belongs to.**
+- Before Moly deletes a worktree, project or space, it looks again at what would be lost, and asks once more if that has changed.
+- The model menu says when the chosen Claude model has no Fast mode.
+- The orchestrator’s row in the sidebar shows that its conversation is opening, and the conversation opens while other work is in the queue.
+- The orchestrator goes on with other tasks while the packages of a new task are installed.
+- Retry on an account’s limits shows that it is working.
+
+### Fixed
+
+- **An automatic merge into your local folder no longer overwrites files that git ignores.**
+- **“Always ask me before” also notices changes to databases, payments, logins and keys in files whose names have spaces, quotes or letters outside English.**
+- On Windows, skills can be added from a folder and from a ZIP file.
+- On Windows, Moly recognizes the worktree of a task when it cleans it up.
+- Accepting a task works as soon as it shows as ready.
+
 ## 0.1.5 · 2026-12-25
 
 ### New

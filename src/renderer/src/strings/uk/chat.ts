@@ -515,7 +515,8 @@ export const chat: Pick<Translation<'uk'>, KeysOf<'chat'>> = {
     search: 'Пошук моделей',
     noMatch: 'Немає відповідних моделей',
     effort: 'Зусилля',
-    fast: 'Швидкий режим'
+    fast: 'Швидкий режим',
+    fastUnavailable: 'Недоступний для {model}'
   },
   quickReplies: {
     secretRestart: 'Агент поставив секретне питання, яке треба поставити ще раз.',

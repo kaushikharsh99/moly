@@ -29,7 +29,8 @@ import {
   canonicalRepo,
   projectSlug,
   findRepoRoot,
-  slugifyBranch
+  slugifyBranch,
+  validateTaskWorktree
 } from '../../src/main/git'
 import { t } from '../../src/renderer/src/strings/t'
 import { crlfGitEnv, fixtureGitEnv, runGit } from '../fixtures/git'
@@ -695,15 +696,18 @@ describe('existing worktrees', () => {
     await git(repo, 'worktree', 'add', '--detach', join(root, 'detached'))
     await git(repo, 'worktree', 'add', '-b', 'gone', join(root, 'gone'))
     await rm(join(root, 'gone'), { recursive: true })
+    const head = (await runGit(env, repo, 'rev-parse', 'HEAD')).trim()
     const trees = await listWorktrees(repo, env)
     expect(trees).toContainEqual({
       worktreePath: await realpath(repo),
       branch: 'main',
+      head,
       prunable: false
     })
     expect(trees).toContainEqual({
       worktreePath: await realpath(path),
       branch: 'topic',
+      head,
       prunable: false
     })
     const detachedPath = await realpath(join(root, 'detached'))
@@ -978,5 +982,52 @@ describe('prepareWorktreeGitDirs', () => {
     await prepareWorktreeGitDirs(repo, tree, 'moly/deep/topic', env)
     expect(await readdir(join(common, 'refs', 'heads', 'moly', 'deep'))).toEqual([])
     expect(await readdir(join(common, 'logs', 'refs', 'heads', 'moly', 'deep'))).toEqual([])
+  })
+})
+
+describe('validateTaskWorktree', () => {
+  it('accepts a valid linked worktree at its realpath', async () => {
+    const repo = await initRepo()
+    const tree = join(root, 'tree')
+    await git(repo, 'worktree', 'add', '-b', 'moly/topic', tree)
+    const treePath = await realpath(tree)
+    await expect(validateTaskWorktree(repo, treePath, 'moly/topic', env)).resolves.toBeUndefined()
+  })
+
+  it('rejects a mismatched branch', async () => {
+    const repo = await initRepo()
+    const tree = join(root, 'tree')
+    await git(repo, 'worktree', 'add', '-b', 'moly/topic', tree)
+    const treePath = await realpath(tree)
+    await expect(validateTaskWorktree(repo, treePath, 'other', env)).rejects.toThrow(
+      t('errors.taskSourceUnavailable')
+    )
+  })
+
+  it('rejects a subdirectory path instead of the worktree root', async () => {
+    const repo = await initRepo()
+    const tree = join(root, 'tree')
+    await git(repo, 'worktree', 'add', '-b', 'moly/topic', tree)
+    const subdir = join(tree, 'sub')
+    await mkdir(subdir)
+    const subdirPath = await realpath(subdir)
+    await expect(validateTaskWorktree(repo, subdirPath, 'moly/topic', env)).rejects.toThrow(
+      t('errors.taskSourceUnavailable')
+    )
+  })
+
+  it('rejects a worktree belonging to a different repository', async () => {
+    const repo = await initRepo()
+    const other = join(root, 'other')
+    await git(root, 'init', '-b', 'main', other)
+    await writeFile(join(other, 'README.md'), 'other\n')
+    await git(other, 'add', '.')
+    await git(other, 'commit', '-m', 'Other fixture')
+    const tree = join(root, 'other-tree')
+    await git(other, 'worktree', 'add', '-b', 'moly/topic', tree)
+    const treePath = await realpath(tree)
+    await expect(validateTaskWorktree(repo, treePath, 'moly/topic', env)).rejects.toThrow(
+      t('errors.taskSourceUnavailable')
+    )
   })
 })

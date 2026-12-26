@@ -9,18 +9,21 @@ type Checks = {
 
 export const presetGroupId = (kind: SkillFlowKind): string => `${kind}-review-presets`
 
-// Every place that runs the preset and falls back to None when it is deleted: new sessions keep
-// its id, orchestrator checks its name, each takes only its own kind, and a read-only board is
+// Every place that runs the preset and falls back to None when it is deleted: new sessions and comparisons
+// keep its id, orchestrator checks its name, each takes only its own kind, and a read-only board is
 // never changed.
 export function presetPlaces(
   flow: SkillFlow,
-  settings: Pick<Settings, 'newSessionSkillFlowId'>,
+  settings: Pick<Settings, 'newSessionSkillFlowId' | 'compare'>,
   orchestrators: Readonly<Record<string, Checks>>,
   projects: readonly Pick<Project, 'id' | 'name'>[]
 ): string[] {
-  const sessions =
-    flow.kind === 'code' && settings.newSessionSkillFlowId === flow.id
-      ? [t('skillFlows.card.newSessions')]
+  const defaults =
+    flow.kind === 'code'
+      ? [
+          ...(settings.newSessionSkillFlowId === flow.id ? [t('skillFlows.card.newSessions')] : []),
+          ...(settings.compare.skillFlowId === flow.id ? [t('compare.settings.title')] : [])
+        ]
       : []
   const checks = projects.flatMap(({ id, name }) => {
     const orchestrator = orchestrators[id]
@@ -29,7 +32,7 @@ export function presetPlaces(
     const slot = flow.kind === 'plan' ? checks.planChecks : checks.taskChecks
     return slot === flow.name ? [t(`skillFlows.card.orchestrator.${flow.kind}`, { name })] : []
   })
-  return [...sessions, ...checks]
+  return [...defaults, ...checks]
 }
 
 // Names are unique across both kinds, ignoring case, as main checks them.

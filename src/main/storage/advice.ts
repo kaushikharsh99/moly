@@ -1,4 +1,5 @@
 import { isAbsolute, join, relative, sep } from 'node:path'
+import { held } from '../../shared/comparison'
 import { withTilde } from '../../shared/home-path'
 import type { Platform } from '../../shared/platform'
 import { DAY_MS, SESSION_ID } from '../../shared/sessions'
@@ -178,6 +179,7 @@ function restingReason(
   days: number
 ): KeepReason | null {
   if (inUse(input, task.id)) return 'openSession'
+  if (held(input.state, task.id)) return 'comparing'
   return olderThan(input.now, lastUsed(input.state, task), days) ? null : 'recent'
 }
 

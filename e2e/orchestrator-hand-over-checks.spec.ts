@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { t } from '../src/renderer/src/strings/t'
 import { escapeRegExp } from '../src/shared/reg-exp'
-import { ask, close, handOver, openOrchestrator, openSession, type Launched } from './launch'
+import { ask, close, handOver, openOrchestrator, openSession, TURN, type Launched } from './launch'
 import { launchOrchestrated, tool } from './skill-flow-fixture'
 
 const TITLE = 'Notes'
@@ -90,7 +90,6 @@ const WAYS = [
 
 for (const { way, choice, confirm, builderIsAuthor } of WAYS) {
   test(`handing over ${way} as built with a commit runs the task checks, and their remark reaches the builder before Ready`, async () => {
-    test.setTimeout(90_000)
     const launched = await launchProject()
     const { page } = launched
     try {
@@ -106,9 +105,7 @@ for (const { way, choice, confirm, builderIsAuthor } of WAYS) {
       const row = tasksOf(page)
         .locator('[data-orchestrator-task]')
         .and(page.getByRole('listitem', { name: TITLE, exact: true }))
-      await expect(row.getByRole('button', { name: t('orchestrator.accept') })).toBeVisible({
-        timeout: 60_000
-      })
+      await expect(row.getByRole('button', { name: t('orchestrator.accept') })).toBeVisible(TURN)
 
       const { projects, tasks, sessions } = await page.evaluate(() => window.moly.getState())
       const { tasks: orchestratorTasks } = await page.evaluate(

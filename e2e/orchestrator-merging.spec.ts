@@ -14,8 +14,11 @@ import { tool } from './skill-flow-fixture'
 // The fake planner makes one task per line of the goal, each after the line before; every builder
 // runs what follows SH on the goal's first line in its worktree. This one commits the next step
 // file, so the first task adds step-0.txt and the one after it, built on main, step-1.txt.
+// Moly's git hooks are off: they start so many processes that on a busy machine one commit
+// outlasts TURN. Keep STEP within 120 characters: the fake planner cuts the title there, and the
+// row is found by it.
 const STEP =
-  'SH n=$(ls step-*.txt 2>/dev/null | wc -l | tr -d \' \'); echo $n > step-$n.txt && git add . && git commit -qm "Step $n"'
+  'SH n=0;[ -e step-0.txt ]&&n=1;echo $n>step-$n.txt;g="git -c core.hooksPath=/dev/null";$g add .&&$g commit -qm "Step $n"'
 const HELLO = "SH printf 'hello\\n' > hello.txt && git add hello.txt && git commit -qm 'Add hello'"
 const PAGE =
   "SH printf 'p { color: red }\\n' > hello.css && git add hello.css && git commit -qm 'Add hello'"
@@ -73,7 +76,6 @@ const worktreeOf = (page: Page, title: string): Promise<string | undefined> =>
   )
 
 test('two dependent tasks merge into main in order: the second is built on the first once it is in', async () => {
-  test.setTimeout(90_000)
   const launched = await launch(seedProject)
   const { page, repo, dir } = launched
   const env = fixtureGitEnv(dir)
@@ -194,13 +196,15 @@ test('a task that conflicts with main goes back to its builder, which merges mai
       page.getByText(t('orchestrator.line.mergeConflict', { title: HELLO, target: 'main' }), {
         exact: true
       })
-    ).toBeVisible()
+    ).toBeVisible(TURN)
     expect(await runGit(env, repo, 'rev-parse', 'HEAD')).toBe(head)
     expect(await runGit(env, repo, 'status', '--porcelain')).toBe('')
 
     await accept(row).click()
     await openRecentlyDone(page)
-    await expect(row.getByText(t('orchestrator.mergedBy.author'), { exact: true })).toBeVisible()
+    await expect(row.getByText(t('orchestrator.mergedBy.author'), { exact: true })).toBeVisible(
+      TURN
+    )
     expect(await runGit(env, repo, 'rev-parse', 'HEAD^1')).toBe(head)
     expect(await readFile(join(repo, 'hello.txt'), 'utf8')).toBe('hello\n')
   } finally {

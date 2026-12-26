@@ -17,7 +17,7 @@ vi.mock('electron', () => ({
   }
 }))
 
-function setup(): {
+function setup(held?: string): {
   state: AppState
   manager: Record<
     'createTask' | 'adoptTask' | 'createSession' | 'sendPrompt' | 'switchAccount',
@@ -44,7 +44,10 @@ function setup(): {
     store: { get: () => state },
     manager,
     accounts: { needsSignIn: (id: string) => needsSignIn.has(id) },
-    limits: { all: startLimits },
+    limits: {
+      all: startLimits,
+      exhaustedUntil: (id: string) => (id === held ? Date.now() + 60_000 : null)
+    },
     window: { isDestroyed: () => false, webContents: { id: 1, mainFrame: frame } }
   } as unknown as IpcDeps)
   const call = async (method: string, ...input: unknown[]): Promise<unknown> => {
@@ -110,6 +113,22 @@ it('defaults to the best account and refuses accounts outside the project or age
   await expect(
     call('createSession', { taskId: 'task', agent: 'claude', accountId: 'removed' })
   ).rejects.toThrow()
+})
+it('skips an account a limit put on hold when it picks the account itself', async () => {
+  const heldB = setup('b')
+  await heldB.call('createSession', { taskId: 'task', agent: 'claude' })
+  expect(heldB.manager.createSession).toHaveBeenLastCalledWith('task', 'claude', {
+    accountId: 'a',
+    skillFlowId: null,
+    startInBackground: true
+  })
+  const heldA = setup('a')
+  await heldA.call('createSession', { taskId: 'task', agent: 'claude' })
+  expect(heldA.manager.createSession).toHaveBeenLastCalledWith('task', 'claude', {
+    accountId: 'b',
+    skillFlowId: null,
+    startInBackground: true
+  })
 })
 it.each(['claude', 'codex'] as const)(
   'maps the %s default-login option to a null session account',

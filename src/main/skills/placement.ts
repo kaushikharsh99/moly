@@ -47,7 +47,9 @@ export function validateSkillName(name: string): void {
 export async function trash(path: string, skillsDir: string): Promise<string> {
   const root = join(dirname(skillsDir), '.molylab-trash')
   await atPath(root, mkdir(root, { recursive: true }))
-  const slot = await atPath(root, mkdtemp(join(root, new Date().toISOString() + '-')))
+  // Windows allows no ':' in a folder name.
+  const time = new Date().toISOString().replaceAll(':', '-')
+  const slot = await atPath(root, mkdtemp(join(root, `${time}-`)))
   const destination = join(slot, basename(path))
   try {
     await atPath(path, rename(path, destination))

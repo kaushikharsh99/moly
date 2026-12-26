@@ -80,6 +80,28 @@ it('reconciling makes an unmerged task stuck when its worktree is gone', async (
   })
 })
 
+it("an Accept given while the builder's ended turn is closing merges once it has closed", async () => {
+  await readyTask()
+  builder().status = 'running'
+  const base = deps().sessions
+  setWork(
+    newWork({
+      sessions: {
+        ...base,
+        endedTurnsClosed: async () => {
+          builder().status = 'idle'
+        },
+        lockTask: (...args) => {
+          if (builder().status === 'running') throw new Error(t('errors.taskRemovalBusy'))
+          return base.lockTask(...args)
+        }
+      }
+    })
+  )
+  await work.accept('p', task().id)
+  expect(task().step).toBe('merged')
+})
+
 it('Accept merges the branch into main, removes its worktree and branch, and marks it merged', async () => {
   await readyTask()
   await work.accept('p', task().id)

@@ -2,7 +2,6 @@ import { existsSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { t } from '../../../src/renderer/src/strings/t'
 import { runGit } from '../../fixtures/git'
 import {
   commitPackage,
@@ -149,7 +148,10 @@ describe('a task whose start failed', () => {
       autoTries: 1,
       lastAutoTry: { cause: 'cleared' }
     })
-    expect(sendPrompt).toHaveBeenCalledWith('builder', t('orchestrator.agent.carryOn'))
+    expect(sendPrompt).toHaveBeenLastCalledWith(
+      'builder',
+      expect.stringContaining('You see Add hello')
+    )
   })
 
   it.each([

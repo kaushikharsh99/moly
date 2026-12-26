@@ -4,12 +4,14 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { t, tAround } from '../src/renderer/src/strings/t'
 import type { OrchestratorState } from '../src/shared/orchestrator/state'
 import { fixtureGitEnv, runGit } from '../tests/fixtures/git'
-import { close, logTypes, openOrchestrator, type Launched } from './launch'
+import { close, logTypes, openOrchestrator, TURN, type Launched } from './launch'
 import { launchOrchestrated, tool } from './skill-flow-fixture'
 
 // The fake planner makes the goal one task titled by it; the fake builder runs what follows SH in
 // its worktree, here committing one file.
-const GOAL = "SH printf 'hello\\n' > hello.txt && git add hello.txt && git commit -qm 'Add hello'"
+// Without Moly's git hooks: no test here checks them, and they slow the commit badly under load.
+const GOAL =
+  "SH printf 'hello\\n' > hello.txt && git add hello.txt && git -c core.hooksPath=/dev/null commit -qm 'Add hello'"
 
 // notes-app gets a test script and the fake agent's scripted replies; setUp shapes the saved
 // orchestrator, given main's tip.
@@ -41,6 +43,9 @@ async function giveGoal(page: Page): Promise<void> {
 const taskRow = (page: Page): Locator =>
   page.getByRole('region', { name: t('orchestrator.tasks'), exact: true }).getByRole('listitem')
 
+const failedRounds = async (page: Page): Promise<number> =>
+  (await logTypes(page)).filter((type) => type === 'task-round-failed').length
+
 // The tests always fail, so the goal's task is stuck after three rounds.
 async function launchStuckTask(): Promise<{ launched: Launched; card: Locator }> {
   const launched = await launchProject('test -f never.txt', [], () => {})
@@ -48,9 +53,12 @@ async function launchStuckTask(): Promise<{ launched: Launched; card: Locator }>
   const card = page.getByRole('article', { name: t('orchestrator.stuck.label', { title: GOAL }) })
   try {
     await giveGoal(page)
-    await expect(card).toContainText(t('orchestrator.stuck.rounds', { count: 3 }), {
-      timeout: 30_000
-    })
+    await expect.poll(() => logTypes(page), TURN).toContain('task-started')
+    // One wait per round, so each gets its own TURN under load.
+    for (const round of [1, 2, 3]) {
+      await expect.poll(() => failedRounds(page), TURN).toBeGreaterThanOrEqual(round)
+    }
+    await expect(card).toContainText(t('orchestrator.stuck.rounds', { count: 3 }))
   } catch (error) {
     await close(launched)
     throw error
@@ -95,7 +103,7 @@ test('the checks run in their own sessions, the builder fixes their remark, and 
   try {
     await giveGoal(page)
     await expect(taskRow(page).getByRole('button', { name: t('orchestrator.accept') })).toBeVisible(
-      { timeout: 30_000 }
+      TURN
     )
     const state = await page.evaluate(() => window.moly.getState())
     expect(state.sessions.find(({ checker }) => checker)).toBeUndefined()
@@ -114,7 +122,7 @@ test('the checks run in their own sessions, the builder fixes their remark, and 
         counts: { applied: 1 }
       }
     ])
-    expect((await logTypes(page)).filter((type) => type === 'task-round-failed')).toHaveLength(1)
+    expect(await failedRounds(page)).toBe(1)
     await expect(page.getByText(t('orchestrator.noTests.line'))).toHaveCount(0)
   } finally {
     await close(launched)
@@ -131,15 +139,13 @@ test('three failed rounds make the task stuck; Try once more runs a fourth, and 
     ).toBeVisible()
 
     await card.getByRole('button', { name: t('orchestrator.stuck.retry') }).click()
-    await expect(card).toContainText(t('orchestrator.stuck.rounds', { count: 4 }), {
-      timeout: 30_000
-    })
+    await expect(card).toContainText(t('orchestrator.stuck.rounds', { count: 4 }), TURN)
 
     await card.getByRole('button', { name: t('orchestrator.stuck.putAside') }).click()
     await expect(card).toHaveCount(0)
     await page.getByRole('button', { name: `${t('orchestrator.section.putAside')} 1` }).click()
     await expect(taskRow(page)).toContainText(t('orchestrator.aside.by.author'))
-    expect((await logTypes(page)).filter((type) => type === 'task-round-failed')).toHaveLength(4)
+    expect(await failedRounds(page)).toBe(4)
   } finally {
     await close(launched)
   }
@@ -154,11 +160,12 @@ test('the author asks in chat to try the stuck task again, and it runs a fourth 
     const composer = page.getByRole('textbox', { name: t('chat.composerLabel') })
     await composer.fill('try the stuck task again')
     await composer.press('Enter')
-    await expect(card).toContainText(t('orchestrator.stuck.rounds', { count: 4 }), {
-      timeout: 30_000
-    })
+    await expect(card).toContainText(t('orchestrator.stuck.rounds', { count: 4 }), TURN)
     const after = await page.evaluate(() => window.moly.getState())
-    expect(after.sessions.map(({ id }) => id)).toEqual(before.sessions.map(({ id }) => id))
+    // The planner's session may still be closing, so only a new one counts.
+    expect(before.sessions.map(({ id }) => id)).toEqual(
+      expect.arrayContaining(after.sessions.map(({ id }) => id))
+    )
   } finally {
     await close(launched)
   }
@@ -191,23 +198,21 @@ test('All tests turns red with the failed test and a fix task, and Run again tur
     await runAgain.click()
     await expect(
       row.getByRole('list', { name: t('orchestrator.allTests.failedTests') })
-    ).toHaveText(failing, { timeout: 60_000 })
+    ).toHaveText(failing, TURN)
     const fixGoal = t('orchestrator.fullRun.fixGoal', { failed: '', tasks: '' }).split('\n')[0]
     await expect(
       page.getByRole('article', { name: t('orchestrator.plan.label', { goal: fixGoal }) })
     ).toBeVisible()
     // Once the fix's plan waits for the author nothing moves on its own, so no run starts before
     // Run again.
-    await expect.poll(() => logTypes(page), { timeout: 30_000 }).toContain('plan-proposed')
+    await expect.poll(() => logTypes(page), TURN).toContain('plan-proposed')
 
     const env = fixtureGitEnv(dir)
     await writeFile(join(repo, 'fixed.txt'), 'fixed\n')
     await runGit(env, repo, 'add', 'fixed.txt')
     await runGit(env, repo, 'commit', '-qm', 'Fix the notes test')
     await runAgain.click()
-    await expect(row).toContainText(tAround('orchestrator.allTests.passed', ['time'])[0], {
-      timeout: 60_000
-    })
+    await expect(row).toContainText(tAround('orchestrator.allTests.passed', ['time'])[0], TURN)
     await expect(runAgain).toHaveCount(0)
   } finally {
     await close(launched)

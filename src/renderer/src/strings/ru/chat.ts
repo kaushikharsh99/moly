@@ -74,7 +74,8 @@ export const chat: Pick<Translation<'ru'>, KeysOf<'chat'>> = {
     search: 'Поиск моделей',
     noMatch: 'Нет подходящих моделей',
     effort: 'Усилие',
-    fast: 'Быстрый режим'
+    fast: 'Быстрый режим',
+    fastUnavailable: 'Недоступен для {model}'
   },
   preview: {
     desktop: 'Компьютер',

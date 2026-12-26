@@ -12,6 +12,7 @@ import type { MergePolicy, TicketRef } from '../../src/shared/types'
 import { orchestratorRules } from '../../src/main/orchestrator/flow'
 import { defaultState } from '../../src/main/store'
 import { t } from '../../src/renderer/src/strings/t'
+import { comparisonFor, memberFor } from '../fixtures/comparison'
 import { taskOf } from '../fixtures/session'
 const denies = (policy: MergePolicy, command: string): boolean =>
   claudeDenyRules(policy, 'main').some((rule) => {
@@ -43,6 +44,23 @@ it('resolves project overrides before space policy', () => {
   expect(effectiveMergePolicy(state, 't')).toBe('direct')
   expect(defaultBranchOf('origin/main')).toBe('main')
   expect(defaultBranchOf('trunk')).toBe('trunk')
+})
+it('leaves work that is still being compared to the human under every policy', () => {
+  const state = defaultState()
+  state.settings.mergePolicy = 'direct'
+  state.tasks.push(taskOf('t'))
+  state.comparisons = [comparisonFor([memberFor('claude', { taskId: 't' }), memberFor('codex')])]
+  expect(effectiveMergePolicy(state, 't')).toBe('manual')
+  const text = taskPreamble({
+    policy: 'manual',
+    hasRemote: false,
+    bringsIntoLocalFolder: true,
+    compared: true,
+    defaultBranch: 'main',
+    branch: 'moly/x'
+  })
+  expect(text).toContain(t('mergeGuards.compared'))
+  expect(text).not.toContain(t('mergeGuards.localFolder'))
 })
 it("reads an unset local merge choice as 'merge' and a set one as itself", () => {
   const state = defaultState()

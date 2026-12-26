@@ -49,6 +49,7 @@ it('the sweep leaves every folder when the state file could not be read', async 
   expect(store.recoveredFrom).not.toBeNull()
   const orphan = await addPartition(`space-${randomUUID()}`)
   await sweepSpacePartitions(store, 'mac')
+  await store.flush()
   expect(signedIn(orphan)).toBe(true)
 })
 

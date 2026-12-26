@@ -18,6 +18,7 @@ export function TitleBar({ state }: { state: AppState }): React.JSX.Element {
   const selectedSessionId = useMoly((store) => store.selectedSessionId)
   const settingsView = useMoly((store) => store.settingsView)
   const emptySpaceId = useMoly((store) => store.emptySpaceId)
+  const comparisonId = useMoly((store) => store.comparisonId)
   const rail = railShown(state, settingsView)
   const session = state.sessions.find(({ id }) => id === selectedSessionId)
   const task = state.tasks.find(({ id }) => id === session?.taskId)
@@ -75,6 +76,7 @@ export function TitleBar({ state }: { state: AppState }): React.JSX.Element {
               spaces={state.spaces}
               searchable={rail}
               spaceName={state.spaces.find(({ id }) => id === emptySpaceId)?.name}
+              comparisonTitle={state.comparisons.find(({ id }) => id === comparisonId)?.title}
             />
           )}
         </div>

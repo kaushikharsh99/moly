@@ -95,6 +95,7 @@ it('lists the App pages, every space and every project, with the shared row at t
     t('settings.general'),
     t('settings.accounts'),
     t('settings.agents'),
+    t('compare.settings.title'),
     t('mcp.title'),
     t('apps.title'),
     t('settings.notifications'),

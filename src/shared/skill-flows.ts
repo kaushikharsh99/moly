@@ -24,7 +24,9 @@ export function copySkillFlow(
 }
 
 export function clearFlowDefault(state: AppState, id: string): void {
-  if (state.settings.newSessionSkillFlowId === id) state.settings.newSessionSkillFlowId = null
+  const { settings } = state
+  if (settings.newSessionSkillFlowId === id) settings.newSessionSkillFlowId = null
+  if (settings.compare.skillFlowId === id) settings.compare.skillFlowId = null
 }
 
 export const withFlowKind = (flow: StoredSkillFlow): SkillFlow => ({

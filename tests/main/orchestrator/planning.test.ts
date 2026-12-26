@@ -761,7 +761,8 @@ describe('the plan check', () => {
     state.pendingPrompts.push({
       id: 'remarks',
       sessionId: 'session-in-home',
-      status: 'queued'
+      status: 'queued',
+      startsTurn: true
     } as AppState['pendingPrompts'][number])
     work.onTurnEnd(turn({ sessionId: 'session-in-home' }))
     await work.reconcile('p')

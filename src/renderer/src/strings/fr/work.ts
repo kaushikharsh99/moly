@@ -89,7 +89,7 @@ export const work: Pick<Translation<'fr'>, KeysOf<'work'>> = {
     checking: 'Recherche de travail non enregistré…',
     uncommitted: 'Modifications sans commit dans son dossier ({count})',
     commits:
-      'Commits sur {branch} absents de tout dépôt distant et de toute autre branche ({count})',
+      'Commits de ce worktree absents de tout dépôt distant et de toute autre branche ({count})',
     nothingLost:
       'Rien de non enregistré : son travail est commité et se trouve sur un dépôt distant ou une autre branche.',
     checkFailed: 'Impossible de chercher du travail non enregistré : {message}',
@@ -99,6 +99,8 @@ export const work: Pick<Translation<'fr'>, KeysOf<'work'>> = {
       'Le dossier du dépôt {path} est introuvable : ses worktrees n’ont donc plus de branches à garder. Leurs sessions et les dossiers de worktree créés par Moly sont supprimés.',
     taskRepoMissing:
       'Le dossier du dépôt {path} est introuvable, et sa branche locale a disparu avec lui. Ses sessions sont supprimées, ainsi que son dossier de worktree s’il a été créé par Moly.',
+    changed:
+      'Quelque chose a changé depuis la vérification, donc rien n’a été supprimé. Regardez ce qui serait perdu maintenant avant de supprimer.',
     noMessage: 'L’échec n’a donné aucune raison. Fermez cette fenêtre et réessayez.',
     failedNotice: 'Impossible de supprimer {name} : {message}',
     busy: '{task} : un agent y travaille. Arrêtez d’abord son tour.',

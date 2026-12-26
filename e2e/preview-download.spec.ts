@@ -2,7 +2,6 @@ import { expect, test } from '@playwright/test'
 import { openFixture } from './frontend-fixture'
 
 test('a download link in the preview is cancelled without a dialog or window', async () => {
-  test.setTimeout(60000)
   const fixture = await openFixture()
   const { page, app } = fixture.launched
   try {

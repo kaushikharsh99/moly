@@ -182,6 +182,7 @@ export function deps(): WorkDeps {
       }),
       taskBusy: (taskId) =>
         state.sessions.some((session) => session.taskId === taskId && session.status === 'running'),
+      endedTurnsClosed: async () => {},
       notice,
       resumeQuitWork,
       removeAfterTurn,
@@ -215,6 +216,7 @@ export function deps(): WorkDeps {
       return fullRuns.next(signal, watch)
     },
     report: (message) => reported.push(message),
+    log: () => {},
     skillFlows: async () => [
       { id: 'flow', name: 'Build flow', skills: ['alpha', 'beta'], kind: 'code' as const },
       { id: 'plan-flow', name: 'Plan review', skills: ['alpha', 'beta'], kind: 'plan' as const }
@@ -307,6 +309,13 @@ export function withHome(): void {
     state.tasks.push(taskOf('home', { projectId: 'p', orchestratorHome: true, worktreePath: repo }))
 }
 
+// A second project on the same repository.
+export function withProjectQ(): void {
+  state.projects.push({ ...state.projects[0], id: 'q', slug: 'q' })
+  orchestrators.reconcile(['q'])
+  state.tasks.push(taskOf('home-q', { projectId: 'q', orchestratorHome: true, worktreePath: repo }))
+}
+
 // The planner of the project's latest goal.
 export function plannerOf(projectId = 'p'): string {
   const plan = orchestrators.get(projectId).goals.at(-1)?.plan
@@ -343,11 +352,20 @@ export async function commitPackage(dir: string, pkg: object): Promise<void> {
   await runGit(env, dir, 'commit', '-m', 'Add package')
 }
 
+// A repository a task has to install for.
+export async function lockedRepo(): Promise<void> {
+  await commitPackage(repo, { scripts: { test: 'vitest' } })
+  await writeFile(join(repo, 'package-lock.json'), '{}')
+  await runGit(env, repo, 'add', 'package-lock.json')
+  await runGit(env, repo, 'commit', '-m', 'Add lockfile')
+}
+
 // A step that commits, merges or pushes with real git takes close to a second alone, longer under load.
 export const GIT_STEP = { timeout: PROCESS_STATE_TIMEOUT_MS }
 
 export async function readyTask(): Promise<void> {
   await goal()
+  await vi.waitFor(() => expect(promptsTo('builder')).toHaveLength(1), GIT_STEP)
   await builderCommits()
   work.onTurnEnd(turn())
   await vi.waitFor(() => expect(task().step).toBe('ready'), GIT_STEP)

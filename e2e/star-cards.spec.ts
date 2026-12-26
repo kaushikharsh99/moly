@@ -26,7 +26,6 @@ async function letStarOpen(page: Page): Promise<void> {
 
 for (const scene of ['fall', 'corner'] as const) {
   test(`the ${scene} card leaves the chat, the preview and the update card free`, async () => {
-    test.setTimeout(60_000)
     const fixture = await openFixture((dir) => seedStarScene(dir, scene, ['home', 'work']))
     const { app, page } = fixture.launched
     try {

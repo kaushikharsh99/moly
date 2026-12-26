@@ -13,6 +13,7 @@ import type { OrchestratorEvent, OrchestratorState } from '../../src/shared/orch
 import { defaultState } from '../../src/main/store'
 import { t, tEnglish } from '../../src/renderer/src/strings/t'
 import type { AppState, ChatItem, Session } from '../../src/shared/types'
+import { comparisonFor, memberFor } from '../fixtures/comparison'
 import { sessionOf, taskOf } from '../fixtures/session'
 
 function reduce(state: OrchestratorState, ...events: OrchestratorEvent[]): OrchestratorState {
@@ -52,6 +53,12 @@ describe('builderForHandOver', () => {
     expect(() => builderForHandOver(state, orchestrator, 'w')).toThrow(
       t('orchestrator.handOver.home')
     )
+  })
+
+  it('refuses a worktree whose work is still being compared', () => {
+    const state = stateWith(sessionOf('s', { taskId: 'w' }))
+    state.comparisons = [comparisonFor([memberFor('claude', { taskId: 'w' }), memberFor('codex')])]
+    expect(() => builderForHandOver(state, orchestrator, 'w')).toThrow(t('compare.held'))
   })
 
   it('refuses a worktree a task already works in, but not one whose task is merged', () => {

@@ -4,7 +4,6 @@ import { expect, test } from '@playwright/test'
 import { openFixture } from './frontend-fixture'
 
 test('fixture serves the worktree in the preview', async () => {
-  test.setTimeout(60000)
   const fixture = await openFixture()
   try {
     expect(await fixture.preview.eval('!!document.querySelector(\'[data-testid="page"]\')')).toBe(

@@ -233,7 +233,8 @@ function apply(draft: OrchestratorState, event: OrchestratorEvent): void {
         molyTaskId: event.molyTaskId,
         status: 'running',
         waitsUntil: null,
-        ...(event.handedOver ? { handedOver: true } : {})
+        ...(event.handedOver ? { handedOver: true } : {}),
+        ...(event.asBuilt ? { asBuilt: true } : {})
       })
       return
     case 'task-step-reached': {
@@ -302,7 +303,8 @@ function apply(draft: OrchestratorState, event: OrchestratorEvent): void {
       task(draft, event.taskId).tests = event.ran
       return
     case 'task-set-up':
-      task(draft, event.taskId).setUpFrom = event.lockfileHash
+      if (event.lockfileHash === undefined) delete task(draft, event.taskId).setUpFrom
+      else task(draft, event.taskId).setUpFrom = event.lockfileHash
       return
     case 'task-round-failed': {
       const target = task(draft, event.taskId)

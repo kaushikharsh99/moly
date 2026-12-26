@@ -4,7 +4,6 @@ import { expect, test } from '@playwright/test'
 import { openFixture } from './frontend-fixture'
 
 test('source: verified file:line, shared component, fallback', async () => {
-  test.setTimeout(120000)
   const fixture = await openFixture()
   try {
     const { page } = fixture.launched

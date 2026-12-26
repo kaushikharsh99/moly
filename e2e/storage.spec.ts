@@ -94,7 +94,6 @@ async function aged(path: string, days: number): Promise<void> {
 }
 
 test('Free up moves old chats and rewind points to the Trash, deletes only the listed packages, and the next prompt there asks for an install', async () => {
-  test.setTimeout(120_000)
   const launched = await launch(async (dir) => {
     await seedStartAccount(dir)
     return { MOLY_HOME: join(dir, 'moly') }

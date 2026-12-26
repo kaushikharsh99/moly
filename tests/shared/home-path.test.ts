@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { withTilde } from '../../src/shared/home-path'
+import { belowTilde, withTilde } from '../../src/shared/home-path'
 
 it('writes the home folder as ~ and leaves other paths alone', () => {
   expect(withTilde('/Users/me', '/Users/me', 'mac')).toBe('~')
@@ -12,4 +12,13 @@ it('matches a Windows home without regard to case and keeps backslashes', () => 
   expect(withTilde('C:\\Users\\Ann\\.claude', 'C:\\Users\\Ann', 'windows')).toBe('~\\.claude')
   expect(withTilde('c:\\users\\ann', 'C:\\Users\\Ann', 'windows')).toBe('~')
   expect(withTilde('C:\\Users\\Annex\\x', 'C:\\Users\\Ann', 'windows')).toBe('C:\\Users\\Annex\\x')
+})
+
+it('reads what follows ~ with either separator on Windows and only / on macOS', () => {
+  expect(belowTilde('~/skills', 'mac')).toBe('skills')
+  expect(belowTilde('~\\skills', 'mac')).toBeNull()
+  expect(belowTilde('~/skills', 'windows')).toBe('skills')
+  expect(belowTilde('~\\skills\\a', 'windows')).toBe('skills\\a')
+  expect(belowTilde('~ann\\skills', 'windows')).toBeNull()
+  expect(belowTilde('C:\\skills', 'windows')).toBeNull()
 })

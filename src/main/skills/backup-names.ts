@@ -1,4 +1,4 @@
-import { basename, join, relative } from 'node:path'
+import { basename, relative, sep } from 'node:path'
 import { t } from '../../renderer/src/strings/t'
 import { walk } from '../config/fs-safe'
 
@@ -19,5 +19,5 @@ export function checkBackupPath(path: string): void {
 
 export async function checkBackupNames(folder: string): Promise<void> {
   for (const entry of await walk(folder, { maxDepth: Infinity }))
-    checkBackupPath(join(basename(folder), relative(folder, entry.path)))
+    checkBackupPath([basename(folder), ...relative(folder, entry.path).split(sep)].join('/'))
 }

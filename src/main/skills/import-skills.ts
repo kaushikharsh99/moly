@@ -2,6 +2,7 @@ import { messageOf } from '../../shared/errors'
 import { lstat, mkdir, readdir, rename, stat } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
+import { belowTilde } from '../../shared/home-path'
 import type {
   SkillCandidate,
   SkillImportInput,
@@ -13,6 +14,7 @@ import { t } from '../../renderer/src/strings/t'
 import { cpTree } from '../config/fs-safe'
 import { SKIPPED_DIRS } from '../config/readers/skills'
 import { codeOf, unlessCode } from '../errno'
+import { platform } from '../platform'
 import { appendSkillActivity } from './activity'
 import { findSkills } from './discover'
 import { readSkillMeta } from './skill-meta'
@@ -47,9 +49,8 @@ export function skillImportFailure(input: SkillImportInput, error: unknown): Err
 
 async function resolveOnDisk(input: SkillImportInput): Promise<SkillImportInput> {
   if (input.kind === 'git') return input
-  const location = input.location.startsWith('~/')
-    ? join(homedir(), input.location.slice(2))
-    : input.location
+  const inHome = belowTilde(input.location, platform)
+  const location = inHome === null ? input.location : join(homedir(), inHome)
   const info = await stat(location)
   if (info.isDirectory()) return { kind: 'folder', location }
   if (input.kind === 'folder') throw new Error(t('skills.folderNotDirectory', { path: location }))

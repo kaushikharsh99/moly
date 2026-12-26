@@ -4,7 +4,6 @@ import { RECORD_JPEGS, jpegs, openFixture } from './frontend-fixture'
 type Rect = { x: number; y: number; width: number; height: number }
 
 test('area and page pins', async () => {
-  test.setTimeout(120000)
   const fixture = await openFixture()
   try {
     const { page, app } = fixture.launched

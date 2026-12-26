@@ -231,15 +231,9 @@ interface RoomAccount {
   percent: number | undefined
 }
 
-// `workingIds`: the accounts with room that the space's sessions use, else `inUse` alone.
 export type AgentReserve = { vendor: AgentKind } & (
-  | {
-      state: 'room'
-      inUse: RoomAccount
-      workingIds: string[]
-      resting: { label: string; until: string | null }[]
-    }
-  | { state: 'low'; inUse: RoomAccount; workingIds: string[]; lastRoom: boolean }
+  | { state: 'room'; inUse: RoomAccount; resting: { label: string; until: string | null }[] }
+  | { state: 'low'; inUse: RoomAccount; lastRoom: boolean }
   | { state: 'blocked'; freesAt: string | null }
 )
 
@@ -335,16 +329,15 @@ export function agentReserves(
       const freesAt = earliest(live.map(({ id, snapshot }) => freedAt(id, snapshot, frozen, now)))
       return [{ vendor, state: 'blocked', freesAt }]
     }
-    const workingIds = rooms.map(({ id }) => id).filter((id) => id === inUse.id || inUseIds.has(id))
     // A lone account is not "the last one left"; only the 80% rule warns about it.
     const lastRoom = rooms.length === 1 && own.length > 1
     if (lastRoom || rooms.every(({ percent }) => (percent ?? 0) >= LOW_PERCENT))
-      return [{ vendor, state: 'low', inUse, workingIds, lastRoom }]
+      return [{ vendor, state: 'low', inUse, lastRoom }]
     const resting = reached.map(({ label, snapshot }) => ({
       label,
       until: accountLimitReset(snapshot, now)
     }))
-    return [{ vendor, state: 'room', inUse, workingIds, resting }]
+    return [{ vendor, state: 'room', inUse, resting }]
   })
 }
 
@@ -584,23 +577,31 @@ export function windowPace(
   return Math.max(0, Math.min(100, (1 - (Date.parse(resetsAt) - now.getTime()) / duration) * 100))
 }
 
-// The highest used share among the accounts the agents work on now; an agent with no room left counts
-// by its fullest account.
-export function busiestPercent(
+// Whose number the sidebar shows: the fullest account among the space's sessions answering now,
+// else the account of the one that answered last.
+export function currentAgentLimit(
+  state: AppState,
   accounts: BoardAccount[],
-  reserves: AgentReserve[],
+  spaceId: string,
   now: Date
-): number | undefined {
-  const shares = reserves.flatMap((reserve) =>
-    accounts
-      .filter(({ id, vendor }) =>
-        reserve.state === 'blocked' ? vendor === reserve.vendor : reserve.workingIds.includes(id)
-      )
-      .map((account) => {
-        const { fiveHour, weekly } = limitsRow(account, now)
-        return tightestPercent(account.vendor, fiveHour, weekly)
-      })
-      .filter((percent) => percent !== undefined)
+): { vendor: AgentKind; percent: number } | undefined {
+  const own = state.sessions.filter(
+    (session) => projectOfSession(state, session)?.spaceId === spaceId
   )
-  return shares.length ? Math.max(...shares) : undefined
+  const running = own.filter(({ status }) => status === 'running')
+  const current = running.length
+    ? running
+    : own
+        .filter(({ hasRunTurn }) => hasRunTurn)
+        .toSorted((a, b) => b.lastActiveAt.localeCompare(a.lastActiveAt))
+        .slice(0, 1)
+  const ids = new Set(current.map(sessionLimitId))
+  return accounts
+    .filter(({ id }) => ids.has(id))
+    .flatMap((account) => {
+      const { fiveHour, weekly } = limitsRow(account, now)
+      const percent = tightestPercent(account.vendor, fiveHour, weekly)
+      return percent === undefined ? [] : [{ vendor: account.vendor, percent }]
+    })
+    .toSorted((a, b) => b.percent - a.percent)[0]
 }

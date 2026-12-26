@@ -322,6 +322,7 @@ export const errorsAndIntegrations: Pick<Translation<'fr'>, KeysOf<'errors-and-i
       },
       reason: {
         openSession: 'une session ouverte',
+        comparing: 'encore en cours de comparaison',
         recent: 'moins de {days} jours',
         noPrPolicy: 'aucune politique de pull requests',
         noGithub: 'GitHub indisponible',
@@ -701,6 +702,8 @@ export const errorsAndIntegrations: Pick<Translation<'fr'>, KeysOf<'errors-and-i
       refused: '{task} : {reason}',
       sessionsFailed:
         'Impossible de supprimer les sessions du worktree {task}, son dossier et sa branche restent : {message}',
+      checkFailed:
+        'Impossible de chercher du travail non enregistré dans {task}, donc rien n’a été supprimé : {reason}',
       notWorktree:
         '{path} n’est pas un worktree du dépôt {repo}, Moly ne l’a donc pas supprimé. Déplacez ou supprimez le dossier vous-même, puis supprimez de nouveau le worktree {task}.',
       worktreeFailed:
@@ -1047,6 +1050,7 @@ export const errorsAndIntegrations: Pick<Translation<'fr'>, KeysOf<'errors-and-i
       project: 'Projet inconnu : {id}',
       space: 'Espace inconnu : {id}',
       task: 'Worktree inconnu : {id}',
+      comparison: 'Comparaison inconnue : {id}',
       session: 'Session inconnue : {id}',
       prompt: 'Prompt inconnu : {id}',
       account: 'Compte inconnu : {id}',
@@ -1146,8 +1150,13 @@ export const errorsAndIntegrations: Pick<Translation<'fr'>, KeysOf<'errors-and-i
     freezeInvalid: 'Choisissez un espace et une période qui ne sont pas encore passés.',
     dataNewer:
       'Cette version de Moly est plus ancienne que vos données. Quittez-la et ouvrez celle qui est installée.',
+    stateRestored:
+      'Moly n’a pas pu lire son état enregistré et a repris sa sauvegarde du {time}. Les modifications suivantes sont perdues.',
     stateRecovered:
-      'L’état enregistré était illisible et a été déplacé vers {path}. Moly est repartie de zéro.',
+      'Moly n’a pu lire ni son état enregistré ni aucune sauvegarde ; elle est repartie de zéro.',
+    stateDamagedFile: 'Le fichier illisible se trouve dans {path}.',
+    stateFilesKept:
+      'Les fichiers que Moly ne peut plus rattacher à une session ou à un espace ont été conservés, et le nettoyage automatique a été désactivé.',
     startupFailed: 'Moly n’a pas pu démarrer',
     quitStateNotSaved: 'Moly n’a pas pu enregistrer l’état de ses sessions en quittant',
     windowPlaceNotSaved:

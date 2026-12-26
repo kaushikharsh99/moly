@@ -9,8 +9,7 @@ import { CHAT_TEXT_DEFAULT, validChatTextSize } from '../shared/chat-text-size'
 import { defaultShortcuts, normalizeShortcuts } from '../shared/shortcuts'
 import { platform } from './platform'
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { writeFile } from 'node:fs/promises'
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { SessionTokens, Settings } from '../shared/types'
 import type { AgentTurn } from '../shared/checkpoint'
@@ -26,6 +25,13 @@ import { rememberOpenedSession, validSelection } from '../shared/selection'
 import { isPositiveInteger } from '../shared/numbers'
 import { isMacLimit } from '../shared/task-limit'
 import { STAR_SCENES } from '../shared/star-scenes'
+import { dropBrokenComparisons } from '../shared/comparison'
+import {
+  ACCOUNT_LIMITS,
+  DEFAULT_COMPARE_SETTINGS,
+  validDefaultAgents
+} from '../shared/comparison-limit'
+import { validComparisons } from './compare/saved'
 import {
   AGENT_KINDS,
   SKILL_AGENT_ACCESS,
@@ -49,6 +55,7 @@ import {
   SCHEDULE_OUTCOMES,
   TICKET_PROVIDERS,
   EMPTY_IDENTITY,
+  SWEPT_AREAS,
   WORK_FIXES,
   WORK_STATES,
   WORK_STEP_STATUSES,
@@ -62,8 +69,14 @@ import { t, tEnglish } from '../renderer/src/strings/t'
 import { isRecord } from '../shared/record'
 import { SCHEDULE_TIME, validDays } from '../shared/schedule-time'
 import { byId } from '../shared/by-id'
-import { renameHeld, renameHeldSync } from './busy-file'
-import { codeOf, isHeld } from './errno'
+import {
+  addBackup,
+  backupFiles,
+  newestBackupAt,
+  replaceFlushed,
+  replaceFlushedSync
+} from './state-files'
+import { codeOf, isHeld, fileFailed, hasCode, isPermissionDenied } from './errno'
 import { stamped, writtenByNewer } from './written-by'
 import { DEFAULT_STRICT_LINKS } from './strict/strict-lists'
 import {
@@ -82,6 +95,7 @@ import { MODEL_FAMILIES } from '../shared/model-family'
 import { validProjectSecrets } from './secrets/project-secret-rules'
 
 export const STATE_VERSION = 2
+const BACKUP_GAP_MS = 10 * 60_000
 
 export function defaultState(): AppState {
   return {
@@ -110,6 +124,7 @@ export function defaultState(): AppState {
     ],
     projects: [],
     tasks: [],
+    comparisons: [],
     sessions: [],
     pendingPrompts: [],
     linearAccounts: [],
@@ -152,6 +167,7 @@ export function defaultState(): AppState {
       language: 'system',
       mergePolicy: 'pr',
       newSessionSkillFlowId: null,
+      compare: { ...DEFAULT_COMPARE_SETTINGS },
       keepAgentsUpdated: true
     },
     cliVerified: { claude: null, codex: null },
@@ -216,10 +232,17 @@ export function normalizeState(raw: unknown): AppState {
     project.overrides ??= {}
     project.secrets ??= []
   }
+  state.comparisons ??= []
+  dropBrokenComparisons(state)
   migrateSpaceMergePolicy(state)
   state.settings.mergePolicy ??= 'pr'
   migrateSpaceSkillFlow(state)
   state.settings.newSessionSkillFlowId ??= null
+  // Comparisons ran the preset of every new session before they had one of their own.
+  state.settings.compare ??= {
+    ...DEFAULT_COMPARE_SETTINGS,
+    skillFlowId: state.settings.newSessionSkillFlowId
+  }
   state.settings.lidClosed ??= 'sleep'
   for (const task of state.tasks) {
     task.adopted ??= false
@@ -392,6 +415,29 @@ function usableState(value: unknown): AppState | null {
   return !writtenByNewer(value) && validState(value) ? normalizeState(value) : null
 }
 
+function newestUsable(backups: string[]): { state: AppState; savedAt: Date } | null {
+  for (const path of backups) {
+    let contents: string
+    try {
+      contents = readFileSync(path, 'utf8')
+    } catch (error) {
+      // A backup that is only held or locked may be the good one, so nothing is replaced.
+      if (isPermissionDenied(error) || hasCode(error, 'EBUSY')) throw fileFailed(path, error)
+      continue
+    }
+    let value: unknown
+    try {
+      value = JSON.parse(contents)
+    } catch {
+      continue
+    }
+    if (writtenByNewer(value)) throw new NewerDataError()
+    const state = usableState(value)
+    if (state) return { state, savedAt: statSync(path).mtime }
+  }
+  return null
+}
+
 export function parseState(contents: string): AppState | null {
   let value: unknown
   try {
@@ -410,13 +456,16 @@ export class StateStore {
   private saving: Promise<void> = Promise.resolve()
   private writeQueued = false
   private failure: Error | null = null
-  // Where load moved an unreadable state file, so the app can tell the user.
+  // The unreadable file a recovery left on disk, so the app can tell the user.
   recoveredFrom: string | null = null
+  // When the restored backup was made; null when nothing was restored.
+  restoredAt: Date | null = null
+  private backedUpAt: number | null = null
 
   constructor(private readonly filePath: string) {
     const loaded = this.load()
     this.state = loaded?.state ?? defaultState()
-    if (!loaded) this.writeNow(this.state)
+    if (!loaded || loaded.contents === null) this.writeNow(this.state)
     else if (stateFileText(this.state) !== loaded.contents) this.queueWrite()
   }
 
@@ -516,31 +565,61 @@ export class StateStore {
       return
     }
     this.saved(written)
+    await this.backUp(written)
   }
 
-  private load(): { state: AppState; contents: string } | null {
-    if (!existsSync(this.filePath)) return null
-    const contents = readFileSync(this.filePath, 'utf8')
+  private async backUp(state: AppState): Promise<void> {
+    try {
+      const now = Date.now()
+      this.backedUpAt ??= newestBackupAt(this.filePath)
+      if (this.backedUpAt !== null && Math.abs(now - this.backedUpAt) < BACKUP_GAP_MS) return
+      this.backedUpAt = now
+      const contents = stateFileText(state)
+      if (!parseState(contents)) throw new Error('The saved state would not load again')
+      await addBackup(this.filePath, contents)
+    } catch (error) {
+      console.error('Backing up the state failed', error)
+    }
+  }
+
+  private load(): { state: AppState; contents: string | null } | null {
+    const contents = existsSync(this.filePath) ? readFileSync(this.filePath, 'utf8') : null
+    const backups = backupFiles(this.filePath)
+    if (contents === null) {
+      return backups.length === 0 ? null : { state: this.recover(false, backups), contents: null }
+    }
     let parsed: unknown
     try {
       parsed = JSON.parse(contents)
     } catch {
-      this.recoveredFrom = `${this.filePath}.corrupt-${Date.now()}`
-      renameHeldSync(this.filePath, this.recoveredFrom)
-      return null
+      return { state: this.recover(true, backups), contents: null }
     }
     const state = usableState(parsed)
     if (!state) throw new NewerDataError()
     return { state, contents }
   }
 
+  // The damaged file is copied, not moved: a crash before the recovered state replaces it leaves it
+  // in place, and the next start recovers again.
+  private recover(damaged: boolean, backups: string[]): AppState {
+    const backup = newestUsable(backups)
+    if (damaged) {
+      this.recoveredFrom = `${this.filePath}.corrupt-${Date.now()}`
+      replaceFlushedSync(this.recoveredFrom, readFileSync(this.filePath))
+      // Windows can refuse to replace a read-only file.
+      if (platform === 'windows') chmodSync(this.filePath, 0o600)
+    } else if (!backup) this.recoveredFrom = backups[0]
+    this.restoredAt = backup?.savedAt ?? null
+    const state = backup?.state ?? defaultState()
+    state.recovery = { kept: {} }
+    // Automatic cleanup takes chat logs and rewind points the state does not list for leftovers.
+    state.settings.autoCleanup.on = false
+    return state
+  }
+
   private writeNow(state: AppState): void {
     mkdirSync(dirname(this.filePath), { recursive: true, mode: 0o700 })
-    writeFileSync(`${this.filePath}.tmp`, stateFileText(state), {
-      encoding: 'utf8',
-      mode: 0o600
-    })
-    renameHeldSync(`${this.filePath}.tmp`, this.filePath)
+    replaceFlushedSync(this.filePath, stateFileText(state))
   }
 }
 
@@ -585,6 +664,12 @@ function validCliUpdate(value: unknown): boolean {
 
 function nullableString(value: unknown): boolean {
   return value === null || typeof value === 'string'
+}
+
+function validRecovery(recovery: unknown): boolean {
+  if (!isRecord(recovery)) return false
+  const kept = recovery['kept']
+  return isRecord(kept) && SWEPT_AREAS.every((area) => optional(kept[area], stringList))
 }
 
 function validOutsideProcesses(value: unknown): boolean {
@@ -917,6 +1002,18 @@ function validSwitching(value: unknown): boolean {
   )
 }
 
+function validCompareSettings(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    Array.isArray(value['agents']) &&
+    validDefaultAgents(value['agents']) &&
+    value['agents'].every((agent) => oneOf(agent, AGENT_KINDS)) &&
+    typeof value['needsPreset'] === 'boolean' &&
+    nullableString(value['skillFlowId']) &&
+    ACCOUNT_LIMITS.some((limit) => limit === value['maxAccounts'])
+  )
+}
+
 function validSpaceFields(space: Record<string, unknown>): boolean {
   return (
     optional(space['color'], validSpaceColor) &&
@@ -1154,6 +1251,7 @@ export function validStateShape(value: unknown): value is Record<string, unknown
     validMcpSettings(value) &&
     optional(value['offeredClipboardImages'], stringList) &&
     optional(value['outsideApps'], validOutsideApps) &&
+    optional(value['comparisons'], validComparisons) &&
     optional(value['schedules'], validSchedules) &&
     optional(
       value['agentProcesses'],
@@ -1170,6 +1268,7 @@ export function validStateShape(value: unknown): value is Record<string, unknown
     ) &&
     validAccounts(value) &&
     optional(value['closedByQuit'], (closed) => typeof closed === 'boolean') &&
+    optional(value['recovery'], validRecovery) &&
     optional(value['frontendTurns'], validTurnRows) &&
     optional(
       value['agentTurns'],
@@ -1301,6 +1400,7 @@ export function validStateShape(value: unknown): value is Record<string, unknown
     optional(settings['language'], (value) => oneOf(value, APP_LANGUAGE_SETTINGS)) &&
     optional(settings['mergePolicy'], validMergePolicy) &&
     optional(settings['newSessionSkillFlowId'], nullableString) &&
+    optional(settings['compare'], validCompareSettings) &&
     optional(settings['keepAgentsUpdated'], (value) => typeof value === 'boolean') &&
     optional(cliUpdates, validCliUpdates) &&
     optional(settings['lidClosed'], (value) => oneOf(value, LID_CLOSED_CHOICES)) &&
@@ -1333,7 +1433,5 @@ function stateFileText(state: AppState): string {
 }
 
 export async function writeStateFile(filePath: string, value: unknown): Promise<void> {
-  const temporary = `${filePath}.tmp`
-  await writeFile(temporary, JSON.stringify(value, null, 2), { encoding: 'utf8', mode: 0o600 })
-  await renameHeld(temporary, filePath)
+  await replaceFlushed(filePath, JSON.stringify(value, null, 2))
 }

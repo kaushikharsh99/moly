@@ -135,6 +135,8 @@ import { accountKey } from '../accounts/account-guard'
 import { KeyedQueue } from '../keyed-queue'
 import { signInText } from '../accounts/sign-in'
 import { byId } from '../../shared/by-id'
+import { forgetComparedTask, held, linkMember } from '../../shared/comparison'
+import { noteLeftAccount, overAccountLimit } from '../../shared/comparison-limit'
 import { hasCode, unlessCode } from '../errno'
 import { adoptableSources } from '../task-sources'
 import { MAX_TIMER_MS, withDeadline } from '../deadline'
@@ -252,6 +254,8 @@ export interface CreateTaskInput extends NewTaskInput {
   orchestratorHome?: boolean
   // A ref the worktree starts from instead; the task still goes into the folder's branch.
   startAt?: string
+  // The comparison the task is one agent's part of, from its first save on.
+  comparisonId?: string
 }
 
 export const SMART_COMPACT_MIN_CHARS = 200
@@ -960,6 +964,12 @@ export class SessionManager {
         if (input.orchestratorHome) task.orchestratorHome = true
         draft.tasks.push(task)
         draft.sessions.push(session)
+        if (input.comparisonId)
+          linkMember(draft, input.comparisonId, input.agent, {
+            taskId: task.id,
+            sessionId: session.id,
+            branch: task.branch
+          })
       })
       return { task, session, notice }
     } catch (error) {
@@ -1022,6 +1032,16 @@ export class SessionManager {
     return this.taskStarting(taskId) || this.taskWorking(taskId)
   }
 
+  // Turn-end handlers run while their session still reads running. A turn still running is not waited for.
+  async endedTurnsClosed(taskId: string): Promise<void> {
+    await Promise.all(
+      taskSessions(this.deps.store.get().sessions, taskId).map(({ id }) => {
+        const runtime = this.runtimes.get(id)
+        return runtime?.ending ? runtime.chain : undefined
+      })
+    )
+  }
+
   private taskStarting(taskId: string): boolean {
     return taskSessions(this.deps.store.get().sessions, taskId).some(
       ({ id }) => this.runtimes.get(id)?.starting
@@ -1072,6 +1092,7 @@ export class SessionManager {
     await removeHandovers(this.deps.handoffsDir, ids)
     this.forgetSessions(ids)
     this.deps.store.update((draft) => {
+      forgetComparedTask(draft, taskId)
       draft.tasks = draft.tasks.filter((task) => task.id !== taskId)
       draft.settings.expandedPreviousSessions = draft.settings.expandedPreviousSessions.filter(
         (id) => id !== taskId
@@ -1154,8 +1175,12 @@ export class SessionManager {
   }
 
   async expirePreviousSessions(now = Date.now()): Promise<void> {
+    const state = this.deps.store.get()
     await this.deletePreviousSessions(
-      (session) => session.deleteAfter !== null && Date.parse(session.deleteAfter) <= now
+      (session) =>
+        session.deleteAfter !== null &&
+        Date.parse(session.deleteAfter) <= now &&
+        !held(state, session.taskId)
     )
   }
 
@@ -1823,6 +1848,12 @@ export class SessionManager {
               projectOfSession(this.deps.store.get(), old)?.spaceId !== options.spaceId)
           )
             return 'stale' as const
+          // Asked for by nobody, and another agent of the comparison may have moved first.
+          if (
+            options.from !== undefined &&
+            overAccountLimit(this.deps.store.get(), old.taskId, toAccountId)
+          )
+            throw new Error(t('switching.notSwitched.compareLimit'))
           const target = switchTarget(this.deps.store.get(), old, toAccountId)
           if (RESUME_MODE[old.agent] === 'handoff') return 'handoff' as const
           const stopped = old.limitHit?.stoppedWork ?? [
@@ -1843,6 +1874,7 @@ export class SessionManager {
             prompt === null ? null : pendingPrompt(sessionId, prompt, 'continue', 'switch')
           this.deps.store.update((draft) => {
             const session = sessionIn(draft, sessionId)
+            noteLeftAccount(draft, session.taskId, old.accountId)
             session.accountId = toAccountId
             session.continuationBlocked = waitStopped(session.operatorWait)
             session.recoveryExhausted = false

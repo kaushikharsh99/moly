@@ -338,7 +338,8 @@ const task = plannedTask.extend({
     })
     .optional(),
   acceptAskedAt: time.optional(),
-  handedOver: z.literal(true).optional()
+  handedOver: z.literal(true).optional(),
+  asBuilt: z.literal(true).optional()
 })
 
 const question = z.object({
@@ -591,7 +592,8 @@ const currentEvent = z.discriminatedUnion('type', [
     type: z.literal('task-started'),
     taskId: z.string(),
     molyTaskId: z.string(),
-    handedOver: z.literal(true).optional()
+    handedOver: z.literal(true).optional(),
+    asBuilt: z.literal(true).optional()
   }),
   z.object({
     ...stamped,
@@ -647,7 +649,7 @@ const currentEvent = z.discriminatedUnion('type', [
     ...stamped,
     type: z.literal('task-set-up'),
     taskId: z.string(),
-    lockfileHash: z.string()
+    lockfileHash: z.string().optional()
   }),
   z.object({
     ...stamped,

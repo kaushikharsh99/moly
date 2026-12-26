@@ -43,7 +43,6 @@ async function builderSessionId(page: Page): Promise<string | null> {
 }
 
 test('on full autopilot a plan that adds a migration stops, and Approve this plan lets it carry on', async () => {
-  test.setTimeout(90_000)
   const launched = await launch(seedProject)
   const { page } = launched
   try {

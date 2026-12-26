@@ -25,7 +25,6 @@ function views(page: Page): {
 }
 
 test('the line follows the work, opens the panel, and Check these changes and Dismiss act', async () => {
-  test.setTimeout(120_000)
   const launched = await launchWithSkillFlow()
   const { page } = launched
   try {

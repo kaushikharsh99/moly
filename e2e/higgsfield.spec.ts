@@ -19,7 +19,6 @@ import { launch, close, openSpace, seedStartAccount } from './launch'
 
 // The upstream calls and OAuth browser are fake; only the chat runs in the app.
 test('a Higgsfield connection added once serves the spaces it is assigned to', async () => {
-  test.setTimeout(60_000)
   const dir = await mkdtemp(join(tmpdir(), 'moly-higgsfield-'))
   const stateFile = join(dir, 'state.json')
   const store = new StateStore(stateFile)

@@ -121,7 +121,7 @@ it('an unsafe root is never written, read or swept', async () => {
   await expect(stash.load([{ file, mimeType: 'image/png' }])).rejects.toThrow(
     t('errors.images.unreadable')
   )
-  stash.sweep(defaultState())
+  stash.sweep(defaultState(), (names) => names)
   stash.discard([{ file, mimeType: 'image/png' }])
   stash.track(stateWith([{ file, mimeType: 'image/png' }]))
   await stash.collect(stateWith([{ file, mimeType: 'image/png' }]))
@@ -131,7 +131,7 @@ it('an unsafe root is never written, read or swept', async () => {
   expect(fs.readdirSync(outside)).toEqual([file])
   fs.unlinkSync(dir)
   fs.mkdirSync(dir, { mode: 0o755 })
-  stash.sweep(defaultState())
+  stash.sweep(defaultState(), (names) => names)
   await expectMode(dir, 0o700)
 })
 it.runIf(onMac)(
@@ -183,7 +183,7 @@ it('sweep keeps named files and removes orphans and parts, nothing else', async 
   fs.writeFileSync(join(dir, `${orphan.file}.part`), 'partial')
   fs.writeFileSync(join(dir, 'notes.txt'), 'safe')
   stash = new PromptImageStash(dir)
-  stash.sweep(stateWith([kept]))
+  stash.sweep(stateWith([kept]), (names) => names)
   expect(fs.readdirSync(dir).sort()).toEqual([kept.file, 'notes.txt'].sort())
   await saved(defaultState())
   expect(fs.readdirSync(dir)).toEqual(['notes.txt'])
@@ -382,7 +382,7 @@ it('save yields before writing and protects staged files until committed', async
   expect(fs.readdirSync(dir)).toEqual([])
   release.resolve()
   const images = await saving
-  stash.sweep(defaultState())
+  stash.sweep(defaultState(), (names) => names)
   expect(await stash.load(images)).toEqual([png])
   await saved(stateWith(images))
   await saved(defaultState())
@@ -402,7 +402,7 @@ it('sweep preserves an in-progress part and completed images in the same batch',
     })
   const saving = stash.save([png, png])
   await reached.promise
-  stash.sweep(defaultState())
+  stash.sweep(defaultState(), (names) => names)
   expect(fs.readdirSync(dir)).toHaveLength(2)
   release.resolve()
   const images = await saving

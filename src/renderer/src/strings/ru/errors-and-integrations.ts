@@ -541,6 +541,8 @@ export const errorsAndIntegrations: Pick<Translation<'ru'>, KeysOf<'errors-and-i
       refused: '{task}: {reason}',
       sessionsFailed:
         'Не удалось удалить сессии {task}, поэтому рабочая копия и ветка остались: {message}',
+      checkFailed:
+        'Не удалось проверить {task} на несохранённую работу, поэтому ничего не удалено: {reason}',
       notWorktree:
         '{path} — не рабочая копия {repo}, поэтому Moly её не удалила. Переместите или удалите папку сами, затем удалите {task} ещё раз.',
       worktreeFailed:
@@ -873,6 +875,7 @@ export const errorsAndIntegrations: Pick<Translation<'ru'>, KeysOf<'errors-and-i
       project: 'Неизвестный проект {id}',
       space: 'Неизвестное пространство {id}',
       task: 'Неизвестная рабочая копия {id}',
+      comparison: 'Неизвестное сравнение {id}',
       session: 'Неизвестная сессия {id}',
       prompt: 'Неизвестный промпт {id}',
       account: 'Неизвестный аккаунт {id}',
@@ -965,8 +968,13 @@ export const errorsAndIntegrations: Pick<Translation<'ru'>, KeysOf<'errors-and-i
     freezeElsewhere: 'Этот аккаунт заморожен в другом пространстве. Сначала разморозьте его.',
     freezeInvalid: 'Выберите пространство и срок, который ещё не прошёл.',
     dataNewer: 'Эта Moly старше ваших данных. Закройте её и откройте установленную версию.',
+    stateRestored:
+      'Moly не удалось прочитать сохранённое состояние, поэтому она вернулась к резервной копии от {time}. Более поздних изменений в ней нет.',
     stateRecovered:
-      'Сохранённое состояние не удалось прочитать, и оно перемещено в {path}. Moly начала с чистого листа.',
+      'Moly не удалось прочитать ни сохранённое состояние, ни его резервные копии, поэтому она начала с чистого листа.',
+    stateDamagedFile: 'Нечитаемый файл находится здесь: {path}.',
+    stateFilesKept:
+      'Файлы, которые Moly больше не может связать с сессией или пространством, сохранены, а автоматическая очистка выключена.',
     startupFailed: 'Moly не удалось запуститься',
     quitStateNotSaved: 'Moly не удалось сохранить состояние сессий при закрытии',
     windowPlaceNotSaved: 'Moly не удалось сохранить размер и место своего окна: {detail}'
@@ -1126,6 +1134,7 @@ export const errorsAndIntegrations: Pick<Translation<'ru'>, KeysOf<'errors-and-i
       },
       reason: {
         openSession: 'открытая сессия',
+        comparing: 'ещё сравнивается',
         recent: 'моложе {days} дней',
         noPrPolicy: 'нет правила для pull request',
         noGithub: 'GitHub недоступен',

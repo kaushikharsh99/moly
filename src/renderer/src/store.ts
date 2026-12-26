@@ -10,6 +10,7 @@ import type {
 } from '../../shared/types'
 import { settingsScope } from './settings-scope'
 import { needsAccountSignIn } from './account-health'
+import type { ComparisonInput } from '../../shared/comparison'
 import { projectOfSession } from '../../shared/sessions'
 import { previewSessionIds } from '../../shared/session-preview'
 import {
@@ -44,6 +45,7 @@ import type {
   BackgroundItem,
   ChatItem,
   CliCheck,
+  DeletionPreview,
   DeletionTarget,
   ConsoleWindow,
   LimitSnapshot,
@@ -247,6 +249,8 @@ interface MolyStore {
   starAnswer: StarAnswer
   orchestrators: Record<string, OrchestratorState>
   orchestratorsLoaded: boolean
+  // The project whose orchestrator was asked for last and has not opened yet.
+  openingOrchestrator: string | null
   // What on this Mac, full memory or load, kept each project's queued tasks from starting at its
   // last try.
   machineHeld: Record<string, MachineHold | null>
@@ -285,6 +289,8 @@ interface MolyStore {
   storageAdvice: StorageAdvice | null
   pendingFocusSessionId: string | null
   emptySpaceId: string | null
+  // The comparison page shows while no session is selected.
+  comparisonId: string | null
   boardView: BoardView
   selectedSpaceId: string | null
   revealProjectId: string | null
@@ -382,6 +388,7 @@ export const useMoly = create<MolyStore>(() => ({
   skillFlowPanels: {},
   orchestrators: {},
   orchestratorsLoaded: false,
+  openingOrchestrator: null,
   machineHeld: {},
   machineStatus: null,
   autoCeiling: null,
@@ -403,6 +410,7 @@ export const useMoly = create<MolyStore>(() => ({
   storageAdvice: null,
   pendingFocusSessionId: null,
   emptySpaceId: null,
+  comparisonId: null,
   boardView: BOARD_HOME,
   selectedSpaceId: null,
   revealProjectId: null,
@@ -968,6 +976,9 @@ export function apply(event: MolyEvent): void {
             selectedSessionId !== store.selectedSessionId
               ? selectedSessionId
               : known(store.composerFocusFor),
+          comparisonId: event.state.comparisons.some(({ id }) => id === store.comparisonId)
+            ? store.comparisonId
+            : null,
           sessionBeforeSettings: follow(store.sessionBeforeSettings),
           warned: store.warned.filter((id) => otherRunningBeside(event.state, id)),
           viewedSessions: store.viewedSessions.filter(has),
@@ -1229,6 +1240,13 @@ export function select(sessionId: string | null): void {
   openSession(sessionId)
 }
 
+// Opens the worktree's chat with its preview beside it.
+export function tryOut(sessionId: string): void {
+  select(sessionId)
+  showSkillFlowPanel(sessionId, false)
+  run(window.moly.openPreview(sessionId), sessionId)
+}
+
 export function revealConversation(sessionId: string, itemId: string, query: string): void {
   const { chatFind } = useMoly.getState()
   if (chatFind) closeChatFind(chatFind)
@@ -1246,8 +1264,11 @@ export async function archiveSession(sessionId: string): Promise<void> {
   selectInSpace(project.spaceId, sessionAfterArchive(state, project.spaceId, sessionId))
 }
 
-export function deleteTarget(target: DeletionTarget): Promise<void> {
-  return stayInSpace(() => window.moly.deleteTarget(target))
+export function deleteTarget(
+  target: DeletionTarget,
+  seenFingerprint: string
+): Promise<DeletionPreview | null> {
+  return stayInSpace(() => window.moly.deleteTarget(target, seenFingerprint))
 }
 
 export function removeSession(sessionId: string): Promise<void> {
@@ -1256,10 +1277,10 @@ export function removeSession(sessionId: string): Promise<void> {
 
 // Sessions leave one state event at a time, so the next session is picked once the whole removal
 // is over, never a sibling about to go.
-async function stayInSpace(remove: () => Promise<void>): Promise<void> {
+async function stayInSpace<T>(remove: () => Promise<T>): Promise<T> {
   const { state, selectedSessionId } = useMoly.getState()
   try {
-    await remove()
+    return await remove()
   } finally {
     const current = useMoly.getState()
     if (state && current.state && selectedSessionId && !current.selectedSessionId) {
@@ -1322,6 +1343,7 @@ function show(sessionId: string | null): void {
     const next = {
       ...store,
       emptySpaceId: null,
+      comparisonId: null,
       selectedSessionId: sessionId,
       pendingReveal: store.pendingReveal?.sessionId === sessionId ? store.pendingReveal : null,
       selectedSpaceId:
@@ -1332,7 +1354,8 @@ function show(sessionId: string | null): void {
       settingsView: null,
       settingsHistory: [],
       backgroundOpen: false,
-      appError: null
+      appError: null,
+      openingOrchestrator: null
     }
     return { ...next, ...pruneHistories(store, next) }
   })
@@ -1353,6 +1376,15 @@ export function selectSpace(spaceId: string): void {
       : null
   )
   if (useMoly.getState().selectedSessionId === null) useMoly.setState({ emptySpaceId: spaceId })
+}
+
+export function openComparison(comparisonId: string): void {
+  const { state } = useMoly.getState()
+  const comparison = state?.comparisons.find(({ id }) => id === comparisonId)
+  const project = state?.projects.find(({ id }) => id === comparison?.projectId)
+  if (!project) return
+  select(null)
+  useMoly.setState({ comparisonId, selectedSpaceId: project.spaceId })
 }
 
 export function selectTask(taskId: string): void {
@@ -1450,20 +1482,32 @@ export function closeNewTask(): void {
 export async function submitNewTask(
   input: NewTaskInput | AdoptTaskInput | TicketTaskInput
 ): Promise<void> {
+  await submitDialog(
+    () =>
+      'ticket' in input
+        ? window.moly.createTaskFromTicket(input)
+        : 'source' in input
+          ? window.moly.adoptTask(input)
+          : window.moly.createTask(input),
+    ({ session }) => selectCreated(session.id)
+  )
+}
+
+async function submitDialog<T>(make: () => Promise<T>, show: (made: T) => void): Promise<void> {
   const dialog = useMoly.getState().newTask
   const stillOpen = (): boolean => useMoly.getState().newTask === dialog
   try {
-    const { session } = await ('ticket' in input
-      ? window.moly.createTaskFromTicket(input)
-      : 'source' in input
-        ? window.moly.adoptTask(input)
-        : window.moly.createTask(input))
+    const made = await make()
     if (stillOpen()) closeNewTask()
-    selectCreated(session.id)
+    show(made)
   } catch (failure) {
     if (stillOpen()) throw failure
     useMoly.setState({ appError: errorMessage(failure) })
   }
+}
+
+export async function submitComparison(input: ComparisonInput): Promise<void> {
+  await submitDialog(() => window.moly.startComparison(input), openComparison)
 }
 
 export function dismissError(): void {
@@ -1618,9 +1662,16 @@ export function keepPicks(sessionIds: string[]): void {
 export const isBoardSelected = ({
   selectedSessionId,
   settingsView,
-  emptySpaceId
-}: Pick<MolyStore, 'selectedSessionId' | 'settingsView' | 'emptySpaceId'>): boolean =>
-  selectedSessionId === null && settingsView === null && emptySpaceId === null
+  emptySpaceId,
+  comparisonId
+}: Pick<
+  MolyStore,
+  'selectedSessionId' | 'settingsView' | 'emptySpaceId' | 'comparisonId'
+>): boolean =>
+  selectedSessionId === null &&
+  settingsView === null &&
+  emptySpaceId === null &&
+  comparisonId === null
 
 function currentLocation(store: MolyStore): SettingsLocation {
   const { settingsView, settingsSpaceId, settingsProjectId, settingsFocus } = store
@@ -1715,7 +1766,11 @@ export function backSettings(): void {
 }
 
 export function closeSettings(): void {
-  const { state, sessionBeforeSettings } = useMoly.getState()
+  const { state, sessionBeforeSettings, comparisonId } = useMoly.getState()
+  if (comparisonId) {
+    openComparison(comparisonId)
+    return
+  }
   const stillExists =
     sessionBeforeSettings && state?.sessions.some(({ id }) => id === sessionBeforeSettings)
   select(stillExists ? sessionBeforeSettings : null)
@@ -2374,16 +2429,36 @@ export const OPEN_PANEL: OrchestratorPanelState = {
   shown: null
 }
 
-// The orchestrator's conversation opens like a session; the first time, Moly Lab creates it. A
-// selection made while Main answers wins: the late answer neither takes the view back nor reports
-// that it opened.
+const orchestratorRequests = new Map<string, ReturnType<typeof window.moly.openOrchestrator>>()
+
+// Asks for one project share a request while Main has not answered, so the last of them still hears
+// that the conversation is new.
+function requestOrchestrator(projectId: string): ReturnType<typeof window.moly.openOrchestrator> {
+  let request = orchestratorRequests.get(projectId)
+  if (!request) {
+    request = window.moly
+      .openOrchestrator(projectId)
+      .finally(() => orchestratorRequests.delete(projectId))
+    orchestratorRequests.set(projectId, request)
+  }
+  return request
+}
+
+// The orchestrator's conversation opens like a session; the first time, Moly Lab creates it. Asking
+// counts as a selection, and a later one wins: the late answer neither takes the view back nor
+// reports that it opened.
 export async function openOrchestrator(projectId: string): Promise<boolean> {
-  const asked = selectionCount
-  const { sessionId, created } = await window.moly.openOrchestrator(projectId)
-  if (selectionCount !== asked) return false
-  if (created) selectCreated(sessionId)
-  else select(sessionId)
-  return true
+  const asked = ++selectionCount
+  useMoly.setState({ openingOrchestrator: projectId })
+  try {
+    const { sessionId, created } = await requestOrchestrator(projectId)
+    if (selectionCount !== asked) return false
+    if (created) selectCreated(sessionId)
+    else select(sessionId)
+    return true
+  } finally {
+    if (selectionCount === asked) useMoly.setState({ openingOrchestrator: null })
+  }
 }
 
 // From anywhere: the project's orchestrator opens with the task shown in its work panel.

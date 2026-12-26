@@ -255,19 +255,21 @@ export class PromptImageStash {
     }
   }
 
-  sweep(state: AppState): void {
+  sweep(state: AppState, deletable: (files: string[]) => string[]): void {
     if (!this.deletionRoot()) return
     this.track(state)
     this.saved = new Set(this.live)
     try {
-      for (const file of readdirSync(this.dir)) {
-        if (
-          !this.staged.has(file.endsWith('.part') ? file.slice(0, -5) : file) &&
-          ((isStashName(file) && !this.live.has(file)) ||
-            (file.endsWith('.part') && isStashName(file.slice(0, -5))))
-        )
+      const files = readdirSync(this.dir)
+      for (const file of files) {
+        const whole = file.slice(0, -5)
+        if (file.endsWith('.part') && isStashName(whole) && !this.staged.has(whole))
           this.remove(file)
       }
+      const orphans = files.filter(
+        (file) => isStashName(file) && !this.live.has(file) && !this.staged.has(file)
+      )
+      for (const file of deletable(orphans)) this.remove(file)
     } catch (error) {
       console.error('Could not list the prompt images folder', codeOf(error))
     }

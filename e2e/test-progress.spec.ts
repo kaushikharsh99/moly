@@ -65,7 +65,6 @@ async function orchestratorStatus(page: Page, reply: RegExp): Promise<unknown> {
 }
 
 test('a full run shows its counts and a failed test as its tests print them, then its red result in the All tests row and the status', async () => {
-  test.setTimeout(90_000)
   // A run stopped by the author and no run before it: none starts before Run again. The setup
   // command stands in for an install, and Ask me keeps the red run's fix goal from building.
   const launched = await launchOrchestrated(

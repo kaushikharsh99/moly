@@ -306,7 +306,7 @@ it('shows the agent as its logo beside the session name', () => {
 it('the space menu offers Delete space…, which opens the delete dialog for that space', async () => {
   const next = structuredClone(state)
   next.spaces.push({ ...structuredClone(next.spaces[0]), id: 'work', name: 'Work', slug: 'work' })
-  const deletionPreview = vi.fn(async () => ({ losses: [], missingRepos: [] }))
+  const deletionPreview = vi.fn(async () => ({ losses: [], missingRepos: [], fingerprint: 'seen' }))
   mockMoly({ deletionPreview })
   useMoly.setState({ state: next })
   const { container } = render(createElement(Sidebar, { state: next }))

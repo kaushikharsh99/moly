@@ -37,6 +37,7 @@ import {
   removeSession,
   loadPreviews,
   loadState,
+  openOrchestrator,
   openOrchestratorTask,
   type StatusSource,
   dismissAccountLogin,
@@ -259,7 +260,7 @@ it('deleting the open worktree opens the session viewed before it in its space',
   state.settings.openedSessions = ['worktree', 'orchestrator']
   useMoly.setState({ state, selectedSessionId: 'worktree' })
   const { openSession } = stubDeletion([removeSessions(state, 'worktree')])
-  await deleteTarget({ kind: 'task', id: 'worktree' })
+  await deleteTarget({ kind: 'task', id: 'worktree' }, 'seen')
   expect(useMoly.getState().selectedSessionId).toBe('orchestrator')
   expect(openSession).toHaveBeenCalledWith('orchestrator')
 })
@@ -268,7 +269,7 @@ it('deleting a worktree that is not open keeps the open session', async () => {
   const state = spaceWithWorktrees()
   useMoly.setState({ state, selectedSessionId: 'worktree' })
   const { openSession } = stubDeletion([removeSessions(state, 'recent')])
-  await deleteTarget({ kind: 'task', id: 'recent' })
+  await deleteTarget({ kind: 'task', id: 'recent' }, 'seen')
   expect(useMoly.getState().selectedSessionId).toBe('worktree')
   expect(openSession).not.toHaveBeenCalled()
 })
@@ -277,7 +278,7 @@ it("deleting the open worktree with nothing viewed before opens the space's live
   const state = spaceWithWorktrees()
   useMoly.setState({ state, selectedSessionId: 'worktree' })
   stubDeletion([removeSessions(state, 'worktree')])
-  await deleteTarget({ kind: 'task', id: 'worktree' })
+  await deleteTarget({ kind: 'task', id: 'worktree' }, 'seen')
   expect(useMoly.getState().selectedSessionId).toBe('recent')
 })
 
@@ -291,7 +292,7 @@ it('deleting a project task by task opens no sibling on the way and ends on the 
     removeSessions(state, 'worktree', 'recent'),
     { ...removeSessions(state, 'worktree', 'recent', 'orchestrator'), projects: [] }
   ])
-  await deleteTarget({ kind: 'project', id: state.projects[0].id })
+  await deleteTarget({ kind: 'project', id: state.projects[0].id }, 'seen')
   expect(openSession).not.toHaveBeenCalled()
   expect(useMoly.getState()).toMatchObject({
     selectedSessionId: null,
@@ -2639,17 +2640,21 @@ it('toggleFold opens a folded block and closes it again, per session', () => {
   expect(useMoly.getState().openFolds.A).toEqual(['fold:2026-11-16'])
 })
 
-function stubOrchestratorOpen(): (created: boolean) => void {
-  let answer: (created: boolean) => void = () => {}
-  const pending = new Promise<boolean>((resolve) => (answer = resolve))
+type Opened = Awaited<ReturnType<typeof window.moly.openOrchestrator>>
+
+function stubOrchestratorMoly(
+  openOrchestrator: (projectId: string) => Promise<Opened>,
+  openSession = async (): Promise<void> => {}
+): void {
   vi.stubGlobal('window', {
-    moly: {
-      openOrchestrator: async () => ({ sessionId: 'orchestrator', created: await pending }),
-      openSession: async () => {},
-      rememberSelection: async () => {}
-    }
+    moly: { openOrchestrator, openSession, rememberSelection: async () => {} }
   })
-  return answer
+}
+
+function stubOrchestratorOpen(): (created: boolean) => void {
+  const opened = Promise.withResolvers<boolean>()
+  stubOrchestratorMoly(async () => ({ sessionId: 'orchestrator', created: await opened.promise }))
+  return opened.resolve
 }
 
 it.each([false, true])(
@@ -2672,6 +2677,33 @@ it('an orchestrator opened with no other selection shows its task', async () => 
   await opening
   expect(useMoly.getState().selectedSessionId).toBe('orchestrator')
   expect(useMoly.getState().orchestratorPanels.p?.openTaskId).toBe('t')
+})
+
+it('the last of two orchestrators asked for wins', async () => {
+  const replies = { p: Promise.withResolvers<Opened>(), q: Promise.withResolvers<Opened>() }
+  stubOrchestratorMoly((projectId) => replies[projectId as 'p' | 'q'].promise)
+  const first = openOrchestrator('p')
+  const second = openOrchestrator('q')
+  replies.p.resolve({ sessionId: 'p', created: false })
+  expect(await first).toBe(false)
+  expect(useMoly.getState().openingOrchestrator).toBe('q')
+  replies.q.resolve({ sessionId: 'q', created: false })
+  expect(await second).toBe(true)
+  expect(useMoly.getState().selectedSessionId).toBe('q')
+})
+
+it('two asks for one orchestrator make one request and open the created session once', async () => {
+  const reply = Promise.withResolvers<Opened>()
+  const ask = vi.fn(() => reply.promise)
+  const openSession = vi.fn(async () => {})
+  stubOrchestratorMoly(ask, openSession)
+  const first = openOrchestrator('p')
+  const second = openOrchestrator('p')
+  reply.resolve({ sessionId: 'orchestrator', created: true })
+  expect([await first, await second]).toEqual([false, true])
+  expect(ask).toHaveBeenCalledTimes(1)
+  expect(useMoly.getState().selectedSessionId).toBe('orchestrator')
+  expect(openSession).not.toHaveBeenCalled()
 })
 
 it('reads MCP secrets from Keychain only for new or re-saved servers and forgets removed ones', async () => {

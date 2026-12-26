@@ -12,9 +12,10 @@ import {
 } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   commitsBetween,
+  discardWorktreeAndBranch,
   heldTips,
   landBatch,
   mergeIntoFolder,
@@ -77,6 +78,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  vi.unstubAllEnvs()
   await rm(root, { recursive: true, force: true })
 })
 
@@ -434,6 +436,67 @@ describe('reading what a branch carries', () => {
 
   it('lists nothing in a clean worktree', async () => {
     expect(await work()).toMatchObject({ uncommitted: [] })
+  })
+})
+
+describe('throwing a task away', () => {
+  const branch = 'add-hello'
+  let worktreePath: string
+  const discard = (): Promise<void> => discardWorktreeAndBranch(repo, { branch, worktreePath }, env)
+  const branches = (): Promise<string> => runGit(env, repo, 'branch', '--list', branch)
+
+  beforeEach(async () => {
+    vi.stubEnv('MOLY_WORKTREE_ROOT', join(root, 'worktrees'))
+    worktreePath = join(root, 'worktrees', 'space', 'project', branch)
+    await runGit(env, repo, 'worktree', 'add', '-q', '-b', branch, worktreePath)
+    await writeFile(join(worktreePath, 'draft.txt'), 'draft\n')
+  })
+
+  it.each([
+    [
+      'has forgotten',
+      async () => {
+        await runGit(env, repo, 'worktree', 'remove', '--force', worktreePath)
+        await mkdir(worktreePath)
+      }
+    ],
+    ['still lists', () => rm(join(worktreePath, '.git'))],
+    [
+      'takes for a part of the repository around it',
+      async () => {
+        await rm(join(worktreePath, '.git'))
+        await runGit(env, root, 'init', '-q')
+      }
+    ]
+  ])('deletes what is left of a worktree git %s', async (_, cutShort) => {
+    await cutShort()
+    await writeFile(join(worktreePath, 'late.txt'), 'late\n')
+    await discard()
+    expect(existsSync(worktreePath)).toBe(false)
+    expect(await branches()).toBe('')
+  })
+
+  it('leaves a worktree that is locked, and a folder where Moly makes none', async () => {
+    await runGit(env, repo, 'worktree', 'lock', worktreePath)
+    await expect(discard()).rejects.toThrow()
+    expect(existsSync(join(worktreePath, 'draft.txt'))).toBe(true)
+
+    worktreePath = join(root, 'worktrees', 'space')
+    await expect(discard()).rejects.toThrow()
+    vi.stubEnv('MOLY_WORKTREE_ROOT', join(root, 'none'))
+    await expect(discard()).rejects.toThrow(t('errors.gitFailed'))
+    expect(existsSync(worktreePath)).toBe(true)
+    expect(await branches()).not.toBe('')
+  })
+
+  it('leaves the worktree of another project', async () => {
+    const other = join(root, 'other')
+    await runGit(env, root, 'init', '-q', '-b', 'main', other)
+    await commit(other, 'README.md', 'other\n', 'Initial')
+    worktreePath = join(root, 'worktrees', 'space', 'other', 'theirs')
+    await runGit(env, other, 'worktree', 'add', '-q', worktreePath)
+    await expect(discard()).rejects.toThrow()
+    expect(existsSync(join(worktreePath, 'README.md'))).toBe(true)
   })
 })
 

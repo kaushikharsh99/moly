@@ -97,7 +97,6 @@ test('the compact menu covers the embedded preview until it closes', async () =>
 })
 
 test('preview: user opens, agent drives through the gateway, spaces stay apart', async () => {
-  test.setTimeout(90000)
   const a = await fixture('Fixture A')
   const b = await fixture('Fixture B')
   const launched = await launch()

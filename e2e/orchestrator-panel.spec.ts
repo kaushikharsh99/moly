@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { t } from '../src/renderer/src/strings/t'
 import type { OrchestratorSettings } from '../src/shared/orchestrator/state'
 import { runLabel } from '../src/shared/orchestrator/builders'
-import { close, openOrchestrator, overflowing, type Launched } from './launch'
+import { close, logTypes, openOrchestrator, overflowing, TURN, type Launched } from './launch'
 import { launchOrchestrated, tool } from './skill-flow-fixture'
 
 // The fake planner makes the goal one task titled by it; the fake builder runs what follows SH in
@@ -69,9 +69,8 @@ test('a task opens in place with its steps, every check with its remarks, then t
     await composer.press('Enter')
     const panel = panelOf(page)
     const row = panel.getByRole('listitem', { name: GOAL })
-    await expect(row.getByRole('button', { name: t('orchestrator.accept') })).toBeVisible({
-      timeout: 30_000
-    })
+    await expect.poll(() => logTypes(page), TURN).toContain('task-checking')
+    await expect(row.getByRole('button', { name: t('orchestrator.accept') })).toBeVisible(TURN)
     const needsYouRow = panel
       .getByRole('list', { name: t('orchestrator.section.needsYou') })
       .getByRole('listitem', { name: GOAL })

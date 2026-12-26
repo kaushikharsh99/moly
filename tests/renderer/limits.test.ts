@@ -4,7 +4,7 @@ import { expect, it, vi } from 'vitest'
 import { t } from '../../src/renderer/src/strings/t'
 import { defaultState } from '../../src/main/store'
 import { IDENTITY } from '../fixtures/identity'
-import { taskOf, sessionOf } from '../fixtures/session'
+import { projectOf, sessionOf, taskOf } from '../fixtures/session'
 import { LimitCard } from '../../src/renderer/src/components/LimitCard'
 import { resetTime, dayClockTime, clockTime } from '../../src/renderer/src/format'
 import { PausedStatus } from '../../src/renderer/src/components/PausedStatus'
@@ -13,7 +13,7 @@ import {
   accountsByAgent,
   accountsInSpace,
   agentReserves,
-  busiestPercent,
+  currentAgentLimit,
   limitsHint,
   limitsRow,
   modelRows,
@@ -36,7 +36,13 @@ import {
   pauseText
 } from '../../src/renderer/src/limits'
 import { apply, useMoly } from '../../src/renderer/src/store'
-import type { AgentKind, LimitHit, LimitSnapshot, LimitWindow } from '../../src/shared/types'
+import type {
+  AgentKind,
+  LimitHit,
+  LimitSnapshot,
+  LimitWindow,
+  Session
+} from '../../src/shared/types'
 
 vi.mock('../../src/renderer/src/store', async (original) => {
   const actual = await original<typeof import('../../src/renderer/src/store')>()
@@ -548,17 +554,47 @@ it('names the account the space runs on, else the least used one with room', () 
   expect(inUse(['busy', 'idle'])).toBe('idle')
 })
 
-it('sums a space up by the fullest account it works on that still has room', () => {
+function currentOf(...sessions: Partial<Session>[]): ReturnType<typeof currentAgentLimit> {
+  const state = defaultState()
+  const spaceId = state.spaces[0].id
+  state.projects = [projectOf('here', spaceId), projectOf('there', 'other')]
+  state.tasks = [taskOf('here', { projectId: 'here' }), taskOf('there', { projectId: 'there' })]
+  state.sessions = sessions.map((patch, index) =>
+    sessionOf(`s${index}`, { taskId: 'here', hasRunTurn: true, ...patch })
+  )
   const accounts = [
-    ringAccount('busy', 62),
-    ringAccount('quiet', 15),
-    ringAccount('spare', 90),
-    limitedAccount('resting', REACHED.resetsAt)
+    ringAccount('low', 14),
+    { ...ringAccount('full', undefined, 96), vendor: 'codex' as const },
+    ringAccount('unread')
   ]
-  const busiest = (...ids: string[]): number | undefined =>
-    busiestPercent(accounts, reserves(accounts, NO_FREEZE, new Set(ids)), NOW)
-  expect(busiest('busy', 'quiet', 'resting')).toBe(62)
-  expect(busiest()).toBe(15)
+  return currentAgentLimit(state, accounts, spaceId, NOW)
+}
+const LATER = '2026-11-09T12:00:00.000Z'
+
+it('gives the number to the sessions answering now, the fullest of them when several are', () => {
+  expect(currentOf({ accountId: 'low', status: 'running' }, { accountId: 'full' })).toEqual({
+    vendor: 'claude',
+    percent: 14
+  })
+  expect(
+    currentOf({ accountId: 'low', status: 'running' }, { accountId: 'full', status: 'running' })
+  ).toEqual({ vendor: 'codex', percent: 96 })
+})
+
+it('keeps the number with the session that answered last while none answers', () => {
+  expect(
+    currentOf(
+      { accountId: 'full' },
+      { accountId: 'low', lastActiveAt: LATER, archivedAt: LATER },
+      { accountId: 'full', hasRunTurn: false, lastActiveAt: '2026-11-10T12:00:00.000Z' }
+    )
+  ).toEqual({ vendor: 'claude', percent: 14 })
+})
+
+it('has no number for another space’s session, for none yet, or without a reading', () => {
+  expect(currentOf({ taskId: 'there', accountId: 'low', status: 'running' })).toBeUndefined()
+  expect(currentOf()).toBeUndefined()
+  expect(currentOf({ accountId: 'unread', status: 'running' })).toBeUndefined()
 })
 
 it('writes the hover sentence for each case', () => {

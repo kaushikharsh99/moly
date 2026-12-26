@@ -146,6 +146,7 @@ it('boardModel projects each worktree and its cards', () => {
   expect(boardModel(defaultState(), live)).toEqual({
     lanes: [],
     needsYou: [],
+    comparisons: [],
     led: { needs: [], groups: [], asking: new Set() }
   })
 })

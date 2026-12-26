@@ -267,7 +267,7 @@ async function git(cwd: string, ...args: string[]): Promise<void> {
 
 function openStore(): void {
   store = new StateStore(join(root, 'state.json'))
-  images.sweep(store.get())
+  images.sweep(store.get(), (names) => names)
   store.onChange((state) => images.track(state))
   store.onSaved((state) => {
     imagesCollected = images.collect(state)
@@ -4246,6 +4246,30 @@ it('awaits turn-end handlers before dispatch and prepends fresh beforeTurn block
   await manager.restartSession(session.id)
   await reply(manager, session.id, 'loaded')
   expect(order).toEqual(['turn fresh=true', 'ended', 'turn fresh=false', 'turn fresh=false'])
+})
+
+it('waits for an ended turn to close its handlers, and not for a turn still running', async () => {
+  const manager = newManager()
+  const entered = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  manager.onTurnEnd(async () => {
+    entered.resolve()
+    await release.promise
+  })
+  const { session } = await manager.createTask({ projectId, title: 'Closing', agent: 'claude' })
+  await manager.sendPrompt(session.id, 'first')
+  await entered.promise
+  let closed = false
+  const closing = manager.endedTurnsClosed(session.taskId).then(() => (closed = true))
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(closed).toBe(false)
+  release.resolve()
+  await closing
+  expect(store.get().sessions[0].status).toBe('idle')
+
+  await manager.sendPrompt(session.id, 'HOLD')
+  await manager.endedTurnsClosed(session.taskId)
+  expect(store.get().sessions[0].status).toBe('running')
 })
 
 it.each(['cancel', 'delete'] as const)(

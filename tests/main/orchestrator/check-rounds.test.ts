@@ -29,6 +29,7 @@ import { MAX_NUDGES } from '../../../src/shared/work-step-state'
 import { TASK_PLAN } from '../../fixtures/orchestrator'
 import { PROCESS_STATE_TIMEOUT_MS } from '../../fixtures/timeouts.mts'
 import {
+  promptsTo,
   builder,
   builderCommits,
   built,
@@ -165,6 +166,7 @@ describe("a task's own tests", () => {
     let release = (): void => {}
     await commitPackage(repo, { scripts })
     await goal()
+    await vi.waitFor(() => expect(promptsTo('builder')).toHaveLength(1), GIT_STEP)
     if (busy) {
       const releases: (() => void)[] = []
       for (let i = 0; i < 3; i++) {

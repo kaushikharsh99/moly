@@ -1,6 +1,10 @@
-import type { Session, Task } from '../../src/shared/types'
+import type { Project, Session, Task } from '../../src/shared/types'
 
 const AT = '2026-11-08T12:00:00.000Z'
+
+export function projectOf(id: string, spaceId: string): Project {
+  return { id, spaceId, name: id, slug: id, repoPath: `/${id}`, secrets: [], overrides: {} }
+}
 
 export function taskOf(id: string, patch: Partial<Task> = {}): Task {
   return {

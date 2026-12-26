@@ -95,10 +95,10 @@ describe('ChecksFiles', () => {
     await writeFile(join(dir, '.0b6f.tmp'), '')
     await writeFile(join(dir, 'notes.txt'), '')
     await writeFile(join(dir, 'stats.json'), '{"days":{}}')
-    await files.sweep([
-      sessionOf('b2', { work: { chain: 'b', items: [], unchecked: [] } }),
-      sessionOf('a')
-    ])
+    await files.sweep(
+      [sessionOf('b2', { work: { chain: 'b', items: [], unchecked: [] } }), sessionOf('a')],
+      (names) => names
+    )
     expect((await readdir(dir)).sort()).toEqual(['a.json', 'b.json', 'notes.txt', 'stats.json'])
   })
 })

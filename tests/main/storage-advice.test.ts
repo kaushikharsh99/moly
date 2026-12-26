@@ -9,6 +9,7 @@ import {
   type FreeItem
 } from '../../src/shared/storage'
 import type { AppState, Task } from '../../src/shared/types'
+import { comparisonFor, memberFor } from '../fixtures/comparison'
 import { sessionOf, taskOf } from '../fixtures/session'
 
 const DAY = 86_400_000
@@ -254,6 +255,14 @@ it('never advises anything of a live session: its worktree, packages or rewind p
     })),
     { kind: 'checkpoints', reason: 'onBoard', count: 1, labels: ['/data/cp/a'] }
   ])
+})
+
+it('never advises a worktree whose work is still being compared', async () => {
+  const state = stateWith([worktreeTask('a')])
+  state.comparisons = [comparisonFor([memberFor('claude', { taskId: 'a' }), memberFor('codex')])]
+  const { kept, items } = await advise(worktreeTree(['a']), state, { facts: { a: merged() } })
+  expect(items).toEqual([])
+  expect(kept).toContainEqual({ kind: 'worktrees', reason: 'comparing', count: 1, labels: ['a'] })
 })
 
 it('never advises a worktree Moly did not create: adopted, or outside its worktree folder', async () => {

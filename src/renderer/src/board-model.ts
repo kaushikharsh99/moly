@@ -21,6 +21,7 @@ import type {
 import type { OrchestratorState } from '../../shared/orchestrator/state'
 import { t } from './strings/t'
 import { agentName } from './format'
+import { boardComparisons, comparedTasks, type BoardComparison } from './board-comparisons'
 import { ledWork, type LedWork } from './board-orchestrators'
 import { orderNeedsYou, questionRef, type NeedsYou } from './needs-you'
 import { markWordStarts, searchWords, startsEveryWord } from './word-start-match'
@@ -57,6 +58,7 @@ export interface BoardModel {
   lanes: BoardLane[]
   needsYou: NeedsYou[]
   led: LedWork
+  comparisons: BoardComparison[]
 }
 
 const IDLE_URGENCY = 5
@@ -282,10 +284,17 @@ export function boardModel(
   const board: BoardModel = {
     lanes: [],
     needsYou: [],
-    led: ledWork(state, live.orchestrators)
+    led: ledWork(state, live.orchestrators),
+    comparisons: []
   }
   const projectsById = new Map(state.projects.map((project) => [project.id, project]))
   const spacesById = new Map(state.spaces.map((space) => [space.id, space]))
+  const spaceOf = (project: Project | undefined): SpaceTagData | null => {
+    const owner = project && spacesById.get(project.spaceId)
+    return owner ? { id: owner.id, name: owner.name, color: owner.color, icon: owner.icon } : null
+  }
+  board.comparisons = boardComparisons(state, live, (id) => spaceOf(projectsById.get(id)))
+  const compared = comparedTasks(board.comparisons)
   const sessionsByTaskId = Map.groupBy(
     state.sessions.filter((session) => isLiveSession(session, { includeRemoving: true })),
     (session) => session.taskId
@@ -293,9 +302,8 @@ export function boardModel(
   const requestsBySessionId = Map.groupBy(live.requests, (request) => request.sessionId)
   for (const task of state.tasks) {
     const project = projectsById.get(task.projectId)
-    const owner = project && spacesById.get(project.spaceId)
-    if (!owner) continue
-    const space = { id: owner.id, name: owner.name, color: owner.color, icon: owner.icon }
+    const space = spaceOf(project)
+    if (!project || !space) continue
     const cards = (sessionsByTaskId.get(task.id) ?? []).map((session) => {
       // The orchestrator's own cards say when a builder stops, and ask its questions.
       const builder = session.id === task.builderSessionId
@@ -334,8 +342,9 @@ export function boardModel(
           sessionQuestionRef(session, live.quickReplies)
         )
       else if (session.status === 'error' && session.pausedUntil === null) {
-        if (!builder) ask('stopped', task.title, null)
-      } else if (!session.removing && !led && isDone(session)) ask('finished', task.title, null)
+        if (!builder && !compared.has(task.id)) ask('stopped', task.title, null)
+      } else if (!session.removing && !led && !compared.has(task.id) && isDone(session))
+        ask('finished', task.title, null)
       return cardOf(session, pending, live, space, sessionMark(session, state.sessions, live), led)
     })
     const policy = project.overrides.mergePolicy ?? state.settings.mergePolicy

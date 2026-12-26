@@ -8,6 +8,7 @@ import { recordExit } from './exit-log'
 import { isPlainName } from './path-check'
 import { paths } from './paths'
 import { SPACE_PARTITION_PREFIX, spacePartitionName } from './preview/urls'
+import { deletable } from './state-recovery'
 import type { StateStore } from './store'
 
 // Space ids are random UUIDs, which Electron writes to disk unescaped. A folder of any other shape is
@@ -23,18 +24,17 @@ export async function removeSpacePartition(spaceId: string, platform: Platform):
 }
 
 // Electron keeps the files of a session opened in this run, and Windows a held cookie file, so a
-// deleted space's folder can outlive its deletion; each start removes those left behind. A state
-// file that could not be read lists no spaces, so then nothing is swept.
+// deleted space's folder can outlive its deletion; each start removes those left behind.
+// deletable() spares what a recovered state may only have forgotten.
 export async function sweepSpacePartitions(store: StateStore, platform: Platform): Promise<void> {
-  if (store.recoveredFrom !== null) return
   const root = paths.partitionsDir()
   const names = await readdir(root).catch((error: unknown) => {
     if (hasCode(error, 'ENOENT')) return []
     throw error
   })
   const live = new Set(store.get().spaces.map(({ id }) => spacePartitionName(id).toLowerCase()))
-  for (const name of names) {
-    if (!SWEPT_FOLDER.test(name) || live.has(name.toLowerCase())) continue
+  const orphans = names.filter((name) => SWEPT_FOLDER.test(name) && !live.has(name.toLowerCase()))
+  for (const name of deletable(store, 'partitions', orphans)) {
     const path = join(root, name)
     await removeFolder(path, { platform }).catch((error: unknown) => {
       recordExit(`Could not delete the browser data folder ${path}`, error)

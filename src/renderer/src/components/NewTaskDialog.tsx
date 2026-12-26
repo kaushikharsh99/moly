@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { Check, FolderGit2, GitBranch, GitBranchPlus, Ticket } from 'lucide-react'
+import { FolderGit2, GitBranch, GitBranchPlus, Ticket } from 'lucide-react'
 import {
   AGENT_KINDS,
   type AgentKind,
@@ -7,17 +7,30 @@ import {
   type AppState,
   type ExistingTaskSource
 } from '../../../shared/types'
-import { bestAccount, startAccounts, startFrozen } from '../../../shared/start-accounts'
+import { startAccounts, startFrozen } from '../../../shared/start-accounts'
+import {
+  agentChoice,
+  agentChoices,
+  chosenAgents,
+  firstLeftOut,
+  startBlock
+} from '../compare-choice'
 import { AgentRadio } from './AgentRadio'
-import { StartAccount } from './StartAccount'
-import { accountTooltip, snapshotOf } from '../limits'
 import { useNow } from '../hooks'
 import { newTaskPresets } from '../preset-readiness'
 import { newTaskProjectId, projectLabel, projectName } from '../board-model'
 import { agentName, errorMessage, shortRef } from '../format'
-import { closeNewTask, submitNewTask, useMoly, type NewTaskRequest } from '../store'
-import { t } from '../strings/t'
+import {
+  closeNewTask,
+  submitComparison,
+  submitNewTask,
+  useMoly,
+  type NewTaskRequest
+} from '../store'
+import { plural, t } from '../strings/t'
+import { AccountPills } from './AccountPills'
 import { ChoiceMenu } from './ChoiceMenu'
+import { CompareAccounts, CompareAgents, CompareSwitch, CompareText } from './CompareFields'
 import { useLoaded } from './skills/hooks'
 import { TicketPicker } from './TicketPicker'
 
@@ -40,13 +53,8 @@ export function NewTaskDialog(props: { state: AppState } & NewTaskRequest): Reac
     [chosenAgent, ...AGENT_KINDS].find(
       (kind) => startAccounts(props.state, projectId, kind).length
     ) ?? chosenAgent
-  const accounts = startAccounts(props.state, projectId, agent)
   const frozen = (id: string): boolean => startFrozen(props.state, projectId, id, now)
-  const best = bestAccount(
-    accounts.filter((account) => !frozen(account.id)).map((account) => account.id),
-    limits,
-    now
-  )
+  const { accounts, best } = agentChoice(props.state, projectId, agent, limits, now)
   const [pickedAccount, setPickedAccount] = useState<{ context: string; id: string } | null>(null)
   const accountContext = `${projectId}:${agent}`
   const accountId =
@@ -55,6 +63,15 @@ export function NewTaskDialog(props: { state: AppState } & NewTaskRequest): Reac
       ? pickedAccount.id
       : best
   const [from, setFrom] = useState<'fresh' | 'existing' | 'ticket'>(props.from ?? 'fresh')
+  const [compareOn, setCompareOn] = useState(false)
+  const [text, setText] = useState('')
+  const [pickedLeftOut, setLeftOut] = useState<ReadonlySet<AgentKind> | null>(null)
+  const [compareAccounts, setCompareAccounts] = useState<Partial<Record<AgentKind, string>>>({})
+  const comparing = compareOn && from === 'fresh'
+  const compareChoices = agentChoices(props.state, projectId, limits, now)
+  const { compare: compareSettings } = props.state.settings
+  const leftOut = pickedLeftOut ?? firstLeftOut(compareChoices, compareSettings)
+  const compared = chosenAgents(compareChoices, leftOut, compareAccounts, frozen)
   const [ticket, setTicket] = useState<TrackerTicket | null>(null)
   const [sources, setSources] = useState<ExistingTaskSource[]>([])
   const [picked, setPicked] = useState('')
@@ -70,11 +87,15 @@ export function NewTaskDialog(props: { state: AppState } & NewTaskRequest): Reac
     newTaskPresets(
       loadedSkills.value,
       spaceId,
-      agent,
-      props.state.settings.newSessionSkillFlowId,
+      comparing ? (compared[0]?.agent ?? agent) : agent,
+      comparing ? compareSettings.skillFlowId : props.state.settings.newSessionSkillFlowId,
       chosenFlow
     )
   const presetsPending = !loadedSkills.value && !loadedSkills.error
+  const anyPreset = presets?.choices.some(({ value }) => value !== null) ?? false
+  const blocked = comparing
+    ? startBlock(compared, presets?.value ?? null, compareSettings, anyPreset)
+    : null
   const preset = presets?.choices.find((choice) => choice.value === presets.value)
   const dialogRef = useRef<HTMLDialogElement>(null)
   const titleRef = useRef<HTMLInputElement>(null)
@@ -124,7 +145,13 @@ export function NewTaskDialog(props: { state: AppState } & NewTaskRequest): Reac
   const branchRow =
     from !== 'existing'
       ? projectId
-        ? { label: t('newTask.createsBranch'), value: base, title: base }
+        ? {
+            label: comparing
+              ? plural('compare.start.createsBranches', compared.length)
+              : t('newTask.createsBranch'),
+            value: base,
+            title: base
+          }
         : null
       : source?.kind === 'worktree'
         ? {
@@ -135,31 +162,37 @@ export function NewTaskDialog(props: { state: AppState } & NewTaskRequest): Reac
         : source
           ? { label: t('newTask.createsWorktree'), value: source.branch, title: source.branch }
           : null
+  const incomplete = comparing
+    ? blocked !== null || !text.trim()
+    : !accountId || (from === 'ticket' ? !ticket : from === 'existing' && (loading || !source))
   const submit = async (event: FormEvent): Promise<void> => {
     event.preventDefault()
-    if (
-      !accountId ||
-      busy ||
-      presetsPending ||
-      (from === 'ticket' ? !ticket : from === 'existing' && !source)
-    )
-      return
+    if (busy || presetsPending || incomplete) return
     setBusy(true)
     setError(null)
     const flowChoice = { skillFlowId: presets?.value ?? null }
     try {
-      await submitNewTask(
-        from === 'ticket' && ticket
-          ? { projectId, ticket, agent, accountId, ...flowChoice }
-          : {
-              projectId,
-              ...flowChoice,
-              title: title.trim(),
-              agent,
-              accountId,
-              ...(from === 'existing' && source ? { source } : {})
-            }
-      )
+      if (comparing)
+        await submitComparison({
+          projectId,
+          ...flowChoice,
+          title: title.trim(),
+          text,
+          agents: compared
+        })
+      else if (accountId)
+        await submitNewTask(
+          from === 'ticket' && ticket
+            ? { projectId, ticket, agent, accountId, ...flowChoice }
+            : {
+                projectId,
+                ...flowChoice,
+                title: title.trim(),
+                agent,
+                accountId,
+                ...(from === 'existing' && source ? { source } : {})
+              }
+        )
     } catch (failure) {
       setError(errorMessage(failure))
       setBusy(false)
@@ -174,11 +207,14 @@ export function NewTaskDialog(props: { state: AppState } & NewTaskRequest): Reac
       className="m-auto w-[480px] max-w-[calc(100vw-48px)] rounded-[16px] bg-bg text-fg shadow-pop backdrop:bg-scrim"
       onClose={closeNewTask}
     >
-      <form onSubmit={(event) => void submit(event)}>
+      <form
+        className="flex max-h-[calc(100vh-48px)] flex-col"
+        onSubmit={(event) => void submit(event)}
+      >
         <h2 id={titleId} className="px-4 pt-4 text-[15px] font-semibold">
           {t('newTask.title')}
         </h2>
-        <div className="grid gap-4 px-4 pt-3 pb-4">
+        <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto px-4 pt-3 pb-4">
           <div className="seg fill" role="group" aria-label={t('newTask.source')}>
             <button
               type="button"
@@ -284,47 +320,65 @@ export function NewTaskDialog(props: { state: AppState } & NewTaskRequest): Reac
               )}
             </label>
           )}
-          <div role="radiogroup" aria-label={t('newTask.agent')} className="field">
-            {t('newTask.agent')}
-            <AgentRadio
-              agents={AGENT_KINDS}
-              value={agent}
-              onChange={setAgent}
-              missing={(option) => startAccounts(props.state, projectId, option).length === 0}
+          {comparing && <CompareText text={text} disabled={busy} onChange={setText} />}
+          {comparing ? (
+            <CompareAgents
+              choices={compareChoices}
+              chosen={compared}
+              disabled={busy}
+              onToggle={(kind) => {
+                const next = new Set(leftOut)
+                if (!next.delete(kind)) next.add(kind)
+                setLeftOut(next)
+              }}
             />
-          </div>
-          <div role="radiogroup" aria-label={t('newTask.account')} className="field">
-            {t('newTask.account')}
-            <div className="grid max-h-44 gap-1.5 overflow-y-auto">
-              {!accounts.length ? (
-                <span className="font-normal text-muted">
-                  {t('newTask.noAccount', { agent: agentName(agent) })}
-                </span>
-              ) : (
-                accounts.map((account) => (
-                  <button
-                    key={account.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={accountId === account.id}
-                    disabled={busy || frozen(account.id)}
-                    title={accountTooltip(snapshotOf(limits, account.id), new Date(now))}
-                    onClick={() => setPickedAccount({ context: accountContext, id: account.id })}
-                    className="option-card"
-                  >
-                    <StartAccount
-                      account={account}
-                      now={now}
-                      snapshot={snapshotOf(limits, account.id)}
-                      best={best === account.id}
-                      frozen={frozen(account.id)}
-                    />
-                    {accountId === account.id && <Check className="ml-auto" />}
-                  </button>
-                ))
-              )}
+          ) : (
+            <div role="radiogroup" aria-label={t('newTask.agent')} className="field">
+              {t('newTask.agent')}
+              <AgentRadio
+                agents={AGENT_KINDS}
+                value={agent}
+                onChange={setAgent}
+                missing={(option) => startAccounts(props.state, projectId, option).length === 0}
+              />
             </div>
-          </div>
+          )}
+          {from === 'fresh' && projectId && (
+            <CompareSwitch on={comparing} disabled={busy} onChange={setCompareOn} />
+          )}
+          {comparing ? (
+            <CompareAccounts
+              choices={compareChoices}
+              chosen={compared}
+              limits={limits}
+              now={now}
+              frozen={frozen}
+              disabled={busy}
+              onAccount={(kind, id) => setCompareAccounts({ ...compareAccounts, [kind]: id })}
+            />
+          ) : (
+            <div role="radiogroup" aria-label={t('newTask.account')} className="field">
+              {t('newTask.account')}
+              <div className="grid max-h-44 gap-1.5 overflow-y-auto">
+                {!accounts.length ? (
+                  <span className="font-normal text-muted">
+                    {t('newTask.noAccount', { agent: agentName(agent) })}
+                  </span>
+                ) : (
+                  <AccountPills
+                    accounts={accounts}
+                    value={accountId}
+                    best={best}
+                    limits={limits}
+                    now={now}
+                    frozen={frozen}
+                    disabled={busy}
+                    onChoose={(id) => setPickedAccount({ context: accountContext, id })}
+                  />
+                )}
+              </div>
+            </div>
+          )}
           {presets && presets.choices.length > 1 && (
             <div className="field">
               {t('skillFlows.forSession')}
@@ -355,7 +409,18 @@ export function NewTaskDialog(props: { state: AppState } & NewTaskRequest): Reac
             </p>
           )}
         </div>
-        <footer className="flex justify-end gap-2 px-4 pt-1 pb-4">
+        <footer className="flex items-center justify-end gap-2 px-4 pt-1 pb-4">
+          {comparing && !presetsPending && (
+            <span
+              role="status"
+              className={`mr-auto text-xs ${blocked ? 'text-[var(--st-wait-ink)]' : 'text-muted'}`}
+            >
+              {blocked ??
+                plural('compare.start.uses', compared.length, {
+                  limit: compareSettings.maxAccounts
+                })}
+            </span>
+          )}
           <button type="button" className="btn" onClick={() => dialogRef.current?.close()}>
             {t('common.cancel')}
           </button>
@@ -363,14 +428,13 @@ export function NewTaskDialog(props: { state: AppState } & NewTaskRequest): Reac
             type="submit"
             className="btn btn-primary"
             aria-busy={busy}
-            disabled={
-              !projectId ||
-              !accountId ||
-              presetsPending ||
-              (from === 'ticket' ? !ticket : from === 'existing' && (loading || !source))
-            }
+            disabled={!projectId || presetsPending || incomplete}
           >
-            {busy ? t('newTask.creating') : t('newTask.create')}
+            {busy
+              ? t('newTask.creating')
+              : comparing
+                ? plural('compare.start.submit', compared.length)
+                : t('newTask.create')}
           </button>
         </footer>
       </form>

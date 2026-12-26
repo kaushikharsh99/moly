@@ -27,6 +27,7 @@ import type { Orchestrators } from './orchestrators'
 import { dropFolderLink, linkMainModules, readWorktreeDependencies } from './project-setup'
 import type { TestRun } from './project-tests'
 import type { TaskTestPlan } from './test-command'
+import type { InTurn } from './turn-queue'
 import { findTask } from './views'
 import type { TestRoom } from './work'
 
@@ -62,7 +63,7 @@ export interface MergeBatchDeps {
     record: { merge: TaskMerge },
     builderId: string | undefined
   ) => Promise<void>
-  inTurn: <T>(work: () => Promise<T>) => Promise<T>
+  inTurn: InTurn
   tell: (projectId: string, line: string) => void
   report: (message: string) => void
   // A run ended on its own, so what it held back may merge now.
@@ -189,7 +190,12 @@ export class MergeBatchRuns {
       run.taskIds = batch.taskIds
       const tried = await this.tryBatch(projectId, batch, signal)
       if (signal.aborted) return
-      if (!(await this.d.inTurn(() => this.settle(projectId, batch, tried, signal)))) return
+      if (
+        !(await this.d.inTurn('settle-merge-batch', projectId, () =>
+          this.settle(projectId, batch, tried, signal)
+        ))
+      )
+        return
     }
   }
 

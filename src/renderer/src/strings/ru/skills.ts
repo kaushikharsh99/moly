@@ -384,6 +384,8 @@ export const skills: Pick<Translation<'ru'>, KeysOf<'skills'>> = {
     sourceFolder: 'Папка на этом Mac',
     sourceZip: 'Архив',
     choose: 'Выбрать…',
+    chooseFolder: 'Папка…',
+    chooseZip: 'Архив…',
     chooseSource: 'Выберите папку или архив',
     find: 'Найти навыки',
     finding: 'Загрузка… ищем папки с SKILL.md',

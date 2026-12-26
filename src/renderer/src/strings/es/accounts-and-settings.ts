@@ -399,7 +399,9 @@ export const accountsAndSettings: Pick<Translation<'es'>, KeysOf<'accounts-and-s
       frozen: 'Sin cambio: una cuenta de {agent} con margen está congelada.',
       needSignIn:
         'Sin cambio: una cuenta de {agent} con margen debe iniciar sesión de nuevo (Cuentas).',
-      failedRecently: 'Sin cambio: falló el cambio a otra cuenta de {agent}.'
+      failedRecently: 'Sin cambio: falló el cambio a otra cuenta de {agent}.',
+      compareLimit:
+        'Sin cambio: la comparación ya usa tantas cuentas como permites (Ajustes › Comparar agentes).'
     }
   },
   identity: {

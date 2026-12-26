@@ -1,5 +1,6 @@
 import { isAccountFrozen } from '../../shared/account-freeze'
 import { byId } from '../../shared/by-id'
+import { overAccountLimit } from '../../shared/comparison-limit'
 import { sessionModelFamily } from '../../shared/model-family'
 import { resolveIdentity } from '../../shared/overrides'
 import { remainingPct, weeklyResetAt, type AccountUsage } from '../../shared/start-accounts'
@@ -30,6 +31,8 @@ export interface SwitchInput {
   exhaustedUntil(id: string): number | null
   frozen(id: string): boolean
   needsSignIn(id: string): boolean
+  // The comparison the session is part of may use no further account.
+  overLimit(id: string): boolean
   failedAt(id: string): number | null
   settings: SwitchSettings
 }
@@ -76,17 +79,21 @@ export function decideSwitch(input: SwitchInput): SwitchDecision {
   return { kind: 'none' }
 }
 
-export type NoSwitchReason =
-  'autoOff' | 'noOther' | 'allExhausted' | 'frozen' | 'needSignIn' | 'failedRecently'
+export type NoSwitchReason = 'autoOff' | 'noOther' | 'allExhausted' | Blocker
 
-type Blocker = 'exhausted' | 'frozen' | 'needSignIn' | 'failedRecently'
+type Blocker = 'compareLimit' | 'frozen' | 'needSignIn' | 'failedRecently'
 
-function blocker(input: SwitchInput, failed: (id: string) => boolean, id: string): Blocker | null {
+function blocker(
+  input: SwitchInput,
+  failed: (id: string) => boolean,
+  id: string
+): Blocker | 'exhausted' | null {
   if (
     input.exhaustedUntil(id) !== null ||
     (input.remaining(id) ?? Infinity) <= input.settings.thresholdPct
   )
     return 'exhausted'
+  if (input.overLimit(id)) return 'compareLimit'
   if (input.frozen(id)) return 'frozen'
   if (input.needsSignIn(id)) return 'needSignIn'
   if (failed(id)) return 'failedRecently'
@@ -104,8 +111,9 @@ export function noSwitchReason(
   const blockers = new Set(others.map((id) => blocker(input, failed, id)))
   if (blockers.has(null)) return null
   return (
-    (['frozen', 'needSignIn', 'failedRecently'] as const).find((b) => blockers.has(b)) ??
-    'allExhausted'
+    (['compareLimit', 'frozen', 'needSignIn', 'failedRecently'] as const).find((b) =>
+      blockers.has(b)
+    ) ?? 'allExhausted'
   )
 }
 
@@ -172,6 +180,7 @@ export function sessionSwitchInput(
     exhaustedUntil: (id) => limits.exhaustedUntil(id, family),
     frozen: (id) => isAccountFrozen(state, id, space.id, now()),
     needsSignIn,
+    overLimit: (id) => overAccountLimit(state, session.taskId, id),
     failedAt,
     settings: state.settings.switching
   }

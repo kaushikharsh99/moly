@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { isTextEntry } from '../dom'
 import {
-  bestAccount,
+  chooseAccount,
   accountScore,
   startAccounts,
   startFrozen
@@ -105,10 +105,11 @@ export function NewSessionMenu(props: {
             const accounts = startAccounts(state, props.task.projectId, agent)
             const frozen = (id: string): boolean =>
               startFrozen(state, props.task.projectId, id, now)
-            const best = bestAccount(
+            const best = chooseAccount(
               accounts.filter((a) => !frozen(a.id)).map((a) => a.id),
               limits,
-              now
+              now,
+              state.settings.switching.thresholdPct
             )
             const selected = accounts.find((a) => a.id === best)
             return (

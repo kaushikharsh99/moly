@@ -1,7 +1,14 @@
 import { useState } from 'react'
 import { Archive, Folder, GitBranch, type LucideIcon } from 'lucide-react'
-import type { SkillCandidate, SkillImportInput, SkillsSnapshot } from '../../../../shared/types'
+import type { Platform } from '../../../../shared/platform'
+import type {
+  SkillCandidate,
+  SkillImportInput,
+  SkillSourcePick,
+  SkillsSnapshot
+} from '../../../../shared/types'
 import { failure } from '../../format'
+import { currentPlatform } from '../../platform'
 import { plural, t } from '../../strings/t'
 import { ErrorBanner } from '../ErrorBanner'
 import { detectSource } from './source-kind'
@@ -13,6 +20,14 @@ const KIND = {
   folder: [Folder, 'skills.sourceFolder'],
   zip: [Archive, 'skills.sourceZip']
 } as const satisfies Record<SkillImportInput['kind'], readonly [LucideIcon, string]>
+
+const PICKS = {
+  mac: [['any', Folder, 'skills.choose']],
+  windows: [
+    ['folder', Folder, 'skills.chooseFolder'],
+    ['zip', Archive, 'skills.chooseZip']
+  ]
+} as const satisfies Record<Platform, readonly (readonly [SkillSourcePick, LucideIcon, string])[]>
 
 export function AddSkillDialog({
   data,
@@ -33,7 +48,8 @@ export function AddSkillDialog({
   const [dragging, setDragging] = useState(false)
   const modal = useModal(close, busy !== null)
   const scope = scopes.find((scope) => scopeKey(scope.scope) === scopeId)
-  const kind = detectSource(location)
+  const platform = currentPlatform()
+  const kind = detectSource(location, platform)
   const source = location.trim()
   const [KindIcon, kindLabel] = kind ? KIND[kind] : ([null, 'skills.sourceUnknown'] as const)
   const importError = (error: unknown): string =>
@@ -43,10 +59,10 @@ export function AddSkillDialog({
     setFound(null)
     setError(null)
   }
-  async function choose(): Promise<void> {
+  async function choose(pick: SkillSourcePick): Promise<void> {
     if (busy) return
     try {
-      const picked = await window.moly.pickSkillSource()
+      const picked = await window.moly.pickSkillSource(pick)
       if (picked !== null) fill(picked)
     } catch (error) {
       setError(failure(error, t('skills.importUnknown')))
@@ -122,10 +138,20 @@ export function AddSkillDialog({
               {KindIcon && <KindIcon aria-hidden="true" />}
               {t(kindLabel)}
             </span>
-            <button type="button" className="btn" disabled={!!busy} onClick={() => void choose()}>
-              <Folder aria-hidden="true" />
-              {t('skills.choose')}
-            </button>
+            <div className="flex flex-none gap-2">
+              {PICKS[platform].map(([pick, PickIcon, label]) => (
+                <button
+                  key={pick}
+                  type="button"
+                  className="btn"
+                  disabled={!!busy}
+                  onClick={() => void choose(pick)}
+                >
+                  <PickIcon aria-hidden="true" />
+                  {t(label)}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
         {busy && (

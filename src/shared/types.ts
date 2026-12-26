@@ -41,6 +41,7 @@ import type {
 } from './orchestrator/state'
 import type { BatchInput, PickerMode, PinsState } from './frontend-mode'
 import type { AgentTurn, RestorePoint, RestorePreview } from './checkpoint'
+import type { Comparison, ComparisonInput, PickResult } from './comparison'
 import type { EditState, Inspector, StyleEdit } from './direct-edit'
 import type { DeviceId } from './preview-device'
 import type { MachineHold, MachineStatus } from './core-budget'
@@ -53,6 +54,7 @@ export type SettingsView =
   | 'accounts'
   | 'apps'
   | 'agents'
+  | 'compare'
   | 'mcp'
   | 'notifications'
   | 'shortcuts'
@@ -1053,6 +1055,16 @@ export interface SkillRequest {
   markdown: string
 }
 
+// How a comparison of agents starts, and what it may spend.
+export interface CompareSettings {
+  agents: AgentKind[]
+  needsPreset: boolean
+  // The review preset it starts with; null: none.
+  skillFlowId: string | null
+  // The most accounts one comparison may use.
+  maxAccounts: 2 | 3
+}
+
 export interface Settings {
   offerClipboardScreenshots: boolean
   startWindowForNewAccounts: boolean
@@ -1087,6 +1099,7 @@ export interface Settings {
   mergePolicy: MergePolicy
   // The skill flow every new session gets a copy of unless its start chooses another.
   newSessionSkillFlowId: string | null
+  compare: CompareSettings
   keepAgentsUpdated: boolean
 }
 
@@ -1095,8 +1108,9 @@ export type GeneralSetting = Exclude<
   'spaceId' | 'boardSelected' | 'openedSessions' | 'windowStartMigrated' | 'tasksOnThisMacMigrated'
 >
 export type SettingsPatch = Partial<
-  Omit<Pick<Settings, GeneralSetting>, 'switching' | 'notifications'>
+  Omit<Pick<Settings, GeneralSetting>, 'switching' | 'notifications' | 'compare'>
 > & {
+  compare?: Partial<CompareSettings>
   switching?: Partial<SwitchSettings>
   notifications?: Partial<Settings['notifications']>
 }
@@ -1262,9 +1276,19 @@ export interface RanRelease {
   updatedFrom: string | null
 }
 
+export const SWEPT_AREAS = ['partitions', 'checks', 'media', 'images'] as const
+export type SweptArea = (typeof SWEPT_AREAS)[number]
+
+// Set once a damaged state file was recovered: what each sweep found unlisted on its first run
+// since, which no sweep deletes.
+export interface StateRecovery {
+  kept: Partial<Record<SweptArea, string[]>>
+}
+
 export interface AppState {
   // Written by Soft quit and Quit now, read once by the next launch.
   closedByQuit?: boolean
+  recovery?: StateRecovery
   agentProcesses: AgentProcess[]
   version: 2
   mcpServers: McpServerConfig[]
@@ -1273,6 +1297,7 @@ export interface AppState {
   spaces: Space[]
   projects: Project[]
   tasks: Task[]
+  comparisons: Comparison[]
   sessions: Session[]
   pendingPrompts: PendingPrompt[]
   linearAccounts: LinearAccount[]
@@ -1592,6 +1617,8 @@ export interface DeletionPreview {
   losses: TaskLoss[]
   // Ids of projects whose repository folder is gone: their tasks have no branch to lose and no loss.
   missingRepos: string[]
+  // Changes whenever another worktree, file or commit would be lost, even at the same counts.
+  fingerprint: string
 }
 
 export type ExistingTaskSource =
@@ -1720,7 +1747,7 @@ export interface MolyApi {
   readProjectSkills(projectId: string): Promise<ProjectSkill[]>
   createProjectSkill(projectId: string, name: string, description: string): Promise<void>
   openProjectSkill(projectId: string, name: string, taskId: string | null): Promise<void>
-  pickSkillSource(): Promise<string | null>
+  pickSkillSource(pick: SkillSourcePick): Promise<string | null>
   inspectSkillSource(input: SkillImportInput): Promise<SkillCandidate[]>
   addSkills(
     input: SkillImportInput,
@@ -1911,7 +1938,8 @@ export interface MolyApi {
   saveLocalMergePatch(taskId: string): Promise<void>
   openProjectFolder(projectId: string): Promise<void>
   deletionPreview(target: DeletionTarget): Promise<DeletionPreview>
-  deleteTarget(target: DeletionTarget): Promise<void>
+  // Deletes nothing and returns the new preview when the losses no longer match the fingerprint.
+  deleteTarget(target: DeletionTarget, seenFingerprint: string): Promise<DeletionPreview | null>
   listTickets(
     projectId: string,
     o?: { allGithub?: boolean; githubOnly?: boolean }
@@ -1923,6 +1951,18 @@ export interface MolyApi {
   showStorageFolder(key: StorageKey): Promise<void>
   freeStorage(requests: FreeRequest[]): Promise<void>
   createTask(input: NewTaskInput): Promise<{ task: Task; session: Session }>
+  // Makes one worktree per agent and sends each the text; gives the comparison's id.
+  startComparison(input: ComparisonInput): Promise<string>
+  // Merges the agent's work, or keeps its branch in a project with a remote, then deletes the other
+  // worktrees. Refused, nothing changes and the bar says why.
+  pickComparison(comparisonId: string, agent: AgentKind): Promise<PickResult>
+  rejectComparison(comparisonId: string): Promise<void>
+  // Goes on with a deletion that failed partway.
+  finishComparison(comparisonId: string): Promise<void>
+  // Reads what each result changes again and runs the tests still to run on them.
+  refreshComparison(comparisonId: string): Promise<void>
+  // Takes a decided comparison off the lists.
+  removeComparison(comparisonId: string): Promise<void>
   createSession(input: {
     accountId?: string
     taskId: string
@@ -2422,6 +2462,9 @@ export interface KeptPack {
 // Keyed by Tidy place key, then pack id.
 export type TidyKept = Record<string, Record<string, KeptPack>>
 
+// A Windows dialog shows either folders or files, so only macOS can offer both in one.
+export const SKILL_SOURCE_PICKS = ['any', 'folder', 'zip'] as const
+export type SkillSourcePick = (typeof SKILL_SOURCE_PICKS)[number]
 export interface SkillImportInput {
   kind: 'folder' | 'git' | 'zip'
   location: string

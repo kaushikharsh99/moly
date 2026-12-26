@@ -88,7 +88,7 @@ export const work: Pick<Translation<'es'>, KeysOf<'work'>> = {
     noProjects: 'No hay proyectos.',
     checking: 'Buscando trabajo sin guardar…',
     uncommitted: 'Cambios sin commit en su carpeta ({count})',
-    commits: 'Commits en {branch} que no están en ningún remoto ni en otra rama ({count})',
+    commits: 'Commits de este worktree que no están en ningún remoto ni en otra rama ({count})',
     nothingLost:
       'No hay nada sin guardar: su trabajo tiene commit y está en un remoto o en otra rama.',
     checkFailed: 'No se pudo comprobar si hay trabajo sin guardar: {message}',
@@ -98,6 +98,8 @@ export const work: Pick<Translation<'es'>, KeysOf<'work'>> = {
       'Falta la carpeta del repositorio {path}, así que a sus worktrees no les quedan ramas que conservar. Se eliminan sus sesiones y las carpetas de worktree que creó Moly.',
     taskRepoMissing:
       'Falta la carpeta del repositorio {path} y su rama local desapareció con ella. Se eliminan sus sesiones, y también su carpeta de worktree si la creó Moly.',
+    changed:
+      'Algo cambió después de la comprobación, así que no se eliminó nada. Revisa qué se perdería ahora antes de eliminar.',
     noMessage: 'Falló sin decir por qué. Cierra esto e inténtalo de nuevo.',
     failedNotice: 'No se pudo eliminar {name}: {message}',
     busy: '{task}: hay un agente trabajando ahí. Detén primero su turno.',

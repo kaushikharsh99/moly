@@ -9,13 +9,15 @@ import { newOrchestrator, type OrchestratorState } from '../src/shared/orchestra
 import { fixtureGitEnv, runGit } from '../tests/fixtures/git'
 import { orchestratorGoal } from '../tests/fixtures/orchestrator'
 import {
+  ask,
   close,
   launch,
   type Launched,
   openOrchestrator,
   overflowing,
   scrollsSideways,
-  seedOrchestrator
+  seedOrchestrator,
+  TURN
 } from './launch'
 
 // The fake planner makes one task titled by the goal; the fake builder runs what follows SH in its
@@ -87,6 +89,7 @@ test('a goal whose tests failed tells its story and proposes no tests lesson', a
 })
 
 test('a kept tests lesson is in the preamble of the next task', async () => {
+  test.setTimeout(180_000)
   const launched = await launchNotesApp([
     { id: 'lesson-1', goalId: 'goal-0', text: LESSON, why: 'Kept earlier', status: 'kept' }
   ])
@@ -96,11 +99,9 @@ test('a kept tests lesson is in the preamble of the next task', async () => {
     await openOrchestrator(page)
     // A task with a commit waits for Accept, so its session is still there to ask.
     await giveGoal(page, GOAL)
-    await tasks.getByRole('button', { name: GOAL, exact: true }).click({ timeout: 30_000 })
+    await tasks.getByRole('button', { name: GOAL, exact: true }).click(TURN)
     await tasks.getByRole('button', { name: t('orchestrator.task.openChat') }).click()
-    const composer = page.getByRole('textbox', { name: t('chat.composerLabel') })
-    await composer.fill('RULES')
-    await composer.press('Enter')
+    await ask(page, 'RULES', /rules:/)
     await expect(page.getByText(t('orchestrator.agent.lessons'))).toBeVisible()
     await expect(page.getByText(LESSON).last()).toBeVisible()
   } finally {

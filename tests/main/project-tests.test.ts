@@ -190,6 +190,21 @@ describe('with a fake process', () => {
     expect(deps.stop).toHaveBeenCalledWith(child)
   })
 
+  it('settles an aborted run only after its tree has stopped', async () => {
+    const { deps } = fake('mac')
+    let stopped = (): void => {}
+    deps.stop = () => new Promise((resolve) => (stopped = resolve))
+    const controller = new AbortController()
+    const settled = vi.fn()
+    const running = start(deps, { signal: controller.signal }).catch(settled)
+    controller.abort(new Error('quitting'))
+    await new Promise(setImmediate)
+    expect(settled).not.toHaveBeenCalled()
+    stopped()
+    await running
+    expect(settled).toHaveBeenCalledWith(new Error('quitting'))
+  })
+
   it('stops the tree once when the run takes too long', async () => {
     vi.useFakeTimers()
     try {

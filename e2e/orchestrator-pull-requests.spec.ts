@@ -4,11 +4,10 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { t } from '../src/renderer/src/strings/t'
 import { fixtureGitEnv, runGit } from '../tests/fixtures/git'
 import { ghCalls, launchGithubProject, listing, pullNode } from './github-fixture'
-import { close, openOrchestrator, openRecentlyDone } from './launch'
+import { close, openOrchestrator, openRecentlyDone, TURN } from './launch'
 
 // The fake planner makes one task of the goal's line; its builder runs what follows SH.
 const HELLO = "SH printf 'hello\\n' > hello.txt && git add hello.txt && git commit -qm 'Add hello'"
-const WAIT = { timeout: 40_000 }
 
 async function giveGoal(page: Page, goal: string): Promise<void> {
   await openOrchestrator(page)
@@ -35,7 +34,7 @@ test('a task opens a pull request, its builder fixes a failed GitHub check, and 
     await giveGoal(page, HELLO)
     const row = taskRow(page, HELLO)
     const accept = row.getByRole('button', { name: t('orchestrator.accept'), exact: true })
-    await expect(accept).toBeVisible(WAIT)
+    await expect(accept).toBeVisible(TURN)
     const molyTask = await page.evaluate(
       async (title) => (await window.moly.getState()).tasks.find((task) => task.title === title),
       HELLO
@@ -68,13 +67,13 @@ test('a task opens a pull request, its builder fixes a failed GitHub check, and 
           (await page.evaluate(() => window.moly.listOrchestrators())).find(
             ({ projectId }) => projectId === 'project'
           )?.fullRun.last,
-        WAIT
+        TURN
       )
       .toMatchObject({ result: 'nothing-to-run', commit: main })
     await accept.click()
     await expect(
       line(page, t('orchestrator.line.pullOpened', { title: HELLO, number: 1 }))
-    ).toBeVisible(WAIT)
+    ).toBeVisible(TURN)
     expect(await runGit(env, remote, 'rev-parse', `refs/heads/${branch}`)).toBe(built)
     await expect(
       line(
@@ -84,8 +83,8 @@ test('a task opens a pull request, its builder fixes a failed GitHub check, and 
           problems: t('orchestrator.line.pullProblem.checks')
         })
       )
-    ).toBeVisible(WAIT)
-    await expect(line(page, t('orchestrator.line.pullPushed', { title: HELLO }))).toBeVisible(WAIT)
+    ).toBeVisible(TURN)
+    await expect(line(page, t('orchestrator.line.pullPushed', { title: HELLO }))).toBeVisible(TURN)
     await expect(
       line(
         page,
@@ -95,7 +94,7 @@ test('a task opens a pull request, its builder fixes a failed GitHub check, and 
           where: t('orchestrator.landed.pull')
         })
       )
-    ).toBeVisible(WAIT)
+    ).toBeVisible(TURN)
     await openRecentlyDone(page)
     await expect(row.getByText(t('orchestrator.mergedBy.author'), { exact: true })).toBeVisible()
 

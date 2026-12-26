@@ -469,6 +469,8 @@ export interface OrchestratorTask extends TaskPlan {
   acceptAskedAt?: string
   // Handed to the orchestrator, not planned by it: built with no changes, it skips the checks.
   handedOver?: true
+  // Handed over as already built: once set up it goes to its checks, not to its builder.
+  asBuilt?: true
 }
 
 export interface OrchestratorQuestion {
@@ -735,7 +737,7 @@ export type OrchestratorEvent = { at: string } & (
   | { type: 'plan-failed'; goalId: string; reason: PlanFailure }
   // The plan is used: on its own on full autopilot once its check passed, or by the author's Approve.
   | { type: 'tasks-planned'; goalId: string; tasks: PlannedTask[]; plainSummary?: PlanSummary }
-  | { type: 'task-started'; taskId: string; molyTaskId: string; handedOver?: true }
+  | { type: 'task-started'; taskId: string; molyTaskId: string; handedOver?: true; asBuilt?: true }
   | {
       type: 'task-step-reached'
       taskId: string
@@ -757,7 +759,8 @@ export type OrchestratorEvent = { at: string } & (
   | { type: 'task-room-wait'; taskId: string; hold: MachineHold | null }
   | { type: 'task-checks-reopened'; taskId: string }
   | { type: 'task-tests-ran'; taskId: string; ran: TaskTestsRan }
-  | { type: 'task-set-up'; taskId: string; lockfileHash: string }
+  // Without a hash the project has nothing to set up any more.
+  | { type: 'task-set-up'; taskId: string; lockfileHash?: string }
   // `stuck`: it was the task's last round.
   | { type: 'task-round-failed'; taskId: string; stuck?: true; failure?: RoundFailure }
   // Try once more: a stuck task carries on, with one more round when it ran out of them.

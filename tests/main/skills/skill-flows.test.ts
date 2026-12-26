@@ -81,12 +81,15 @@ it('deletes a flow and prunes removed library skills from flows', async () => {
   expect((await readSkillFlows(library))[0].skills).toEqual(['beta'])
 })
 
-it('deleting a flow clears the choice for new sessions only when it was that flow', () => {
+it('deleting a flow clears the choices for new sessions and comparisons only when it was that flow', () => {
   const state = defaultState()
   state.settings.newSessionSkillFlowId = 'g'
+  state.settings.compare.skillFlowId = 'g'
   clearFlowDefault(state, 'f')
   expect(state.settings.newSessionSkillFlowId).toBe('g')
+  expect(state.settings.compare.skillFlowId).toBe('g')
   clearFlowDefault(state, 'g')
+  expect(state.settings.compare.skillFlowId).toBeNull()
   expect(state.settings.newSessionSkillFlowId).toBeNull()
 })
 

@@ -275,6 +275,8 @@ import { fullRunFailure, fullRunSteps, type FullRunResult, type runFullRun } fro
 import { readReality } from './reality'
 import { SentPulls } from './sent-pulls'
 import { StallWatch } from './stall-watch'
+import { TaskInstalls } from './task-installs'
+import { TurnQueue, type InTurn } from './turn-queue'
 import { followed } from '../../shared/orchestrator/sent-pulls'
 import { taskTestPlan, type TaskTestPlan } from './test-command'
 import { testRerun, type TestRerun } from './test-rerun'
@@ -296,7 +298,7 @@ import {
   roundFailure,
   tryAgainPrompt
 } from '../../shared/orchestrator/round-failure'
-import { isMissingCommand, SETUP_FAILED, setupReason } from './dependency-setup'
+import { isMissingCommand, isUnbriefed, SETUP_FAILED, setupReason } from './dependency-setup'
 import { wordsCommand, type CommandShell } from './command-shell'
 import {
   dropFolderLink,
@@ -333,6 +335,14 @@ interface MergeTarget {
 export interface TestRoom {
   take(signal: AbortSignal): Promise<void>
   release(): void
+}
+
+// What a task's dependencies still need once nothing can be linked.
+interface NeededInstall {
+  command: string[]
+  lockfileHash: string
+  // The dependency folder's path in the worktree; null when the project has none.
+  folder: string | null
 }
 
 // The project's main branch tip, where the whole suite runs.
@@ -376,6 +386,7 @@ export interface WorkDeps {
     | 'takeSkillFlow'
     | 'quitSignal'
     | 'taskBusy'
+    | 'endedTurnsClosed'
   >
   // What is known of each account's limits, to tell which builders have an account free to build on.
   limits: Pick<LimitService, 'snapshot' | 'exhaustedUntil'>
@@ -387,6 +398,8 @@ export interface WorkDeps {
   runTests: typeof runProjectTests
   runFullRun: typeof runFullRun
   report: (message: string) => void
+  // Writes a line to the diagnostics log, showing nothing on screen.
+  log: (line: string) => void
   // Ends a builder's wait for a limit reset, so the reset does not carry it on.
   dropLimitWait: (sessionId: string) => void
   skillFlows: () => Promise<SkillFlow[]>
@@ -424,7 +437,8 @@ const RERUN_PASSED: Record<TestRerun['passes'], (run: TestRun) => boolean> = {
 // tests, ready, and Accept into main.
 export class OrchestratorWork {
   // Starts and accepts run one at a time, so two never share a slot or a repository's index.
-  private serial: Promise<unknown> = Promise.resolve()
+  private readonly turns: TurnQueue
+  private readonly inTurn: InTurn = (job, projectId, work) => this.turns.run(job, projectId, work)
   // The project test run in progress, by orchestrator task id.
   private readonly testRuns = new Map<string, AbortController>()
   // Tasks whose tests are running, by orchestrator task id.
@@ -461,9 +475,11 @@ export class OrchestratorWork {
   private readonly sentPulls: SentPulls
   private readonly batches: MergeBatchRuns
   private readonly stalls: StallWatch
+  private readonly installs: TaskInstalls
   private readonly liveTests: TestProgressBoard
 
   constructor(private readonly d: WorkDeps) {
+    this.turns = new TurnQueue(d.log)
     this.liveTests = new TestProgressBoard({
       history: (projectId) => d.orchestrators.get(projectId).testHistory,
       measured: (projectId, step) => {
@@ -476,11 +492,12 @@ export class OrchestratorWork {
       },
       publish: d.publishTestProgress
     })
+    this.installs = new TaskInstalls({ inTurn: this.inTurn, report: d.report })
     this.stalls = new StallWatch({
       ...d,
       autoCeiling: () => d.heavyWork.autoCeiling(),
-      busy: () => new Set([...this.testing.keys(), ...this.advancing.keys()]),
-      inTurn: (work) => this.inTurn(work),
+      busy: () => this.busyTasks(),
+      inTurn: this.inTurn,
       follow: (projectId, taskId, remedy) => this.follow(projectId, taskId, remedy),
       carryOn: (projectId, task, text) => this.carryOn(projectId, task, text),
       slotFreed: (projectId) => this.slotFreed(projectId),
@@ -510,7 +527,7 @@ export class OrchestratorWork {
       testPlanIn: (projectId, cwd, changedFiles) => this.testPlanIn(projectId, cwd, changedFiles),
       merged: (projectId, taskId, record, builderId) =>
         this.merged(projectId, taskId, record, builderId),
-      inTurn: (work) => this.inTurn(work),
+      inTurn: this.inTurn,
       tell: (projectId, line) => this.tell(projectId, line),
       ended: (projectId) => void this.checkSources([projectId])
     })
@@ -525,7 +542,9 @@ export class OrchestratorWork {
         state: say(`orchestrator.goalThere.state.${there.state}`)
       }))
     const goalId = this.newGoal(projectId, input)
-    await this.inTurn(() => this.planWaiting(projectId, (sessionId) => sessionId === null))
+    await this.inTurn('plan-goals', projectId, () =>
+      this.planWaiting(projectId, (sessionId) => sessionId === null)
+    )
     return goalId
   }
 
@@ -563,7 +582,7 @@ export class OrchestratorWork {
     draft: DraftTask[],
     summary: PlanSummary
   ): Promise<'proposed' | 'checking' | 'planned'> {
-    const taken = await this.inTurn(async () => {
+    const taken = await this.inTurn('submit-plan', projectId, async () => {
       const state = this.d.orchestrators.get(projectId)
       const goal = plannedBy(this.d.state(), state, sessionId)
       if (!goal)
@@ -612,7 +631,7 @@ export class OrchestratorWork {
 
   // Hold for my review: a plan being checked waits for the author's Approve instead of starting.
   holdPlan(projectId: string, goalId: string): Promise<void> {
-    return this.inTurn(async () => {
+    return this.inTurn('hold-plan', projectId, async () => {
       const { plan } = byId(this.d.orchestrators.get(projectId).goals, goalId, 'goal')
       if (plan.state !== 'checking') throw new Error(t('orchestrator.plan.notChecking'))
       await this.holdCheckedPlan(projectId, goalId, plan.plannerSessionId, 'author')
@@ -622,7 +641,7 @@ export class OrchestratorWork {
   // Approve this plan lets the task start, and fixes for a pull request go to GitHub; Keep them puts
   // it aside with what it kept.
   async resolveStop(projectId: string, stopId: string, approved: boolean): Promise<void> {
-    await this.inTurn(async () => {
+    await this.inTurn('resolve-stop', projectId, async () => {
       const { taskId } = byId(this.d.orchestrators.get(projectId).stops, stopId, 'stop')
       this.d.orchestrators.dispatch(projectId, {
         type: 'stop-resolved',
@@ -680,7 +699,7 @@ export class OrchestratorWork {
     changes: string,
     onlyNotStarted = false
   ): Promise<void> {
-    return this.inTurn(async () => {
+    return this.inTurn('change-plan', projectId, async () => {
       const goal = byId(this.d.orchestrators.get(projectId).goals, goalId, 'goal')
       if (goal.plan.state === 'planned')
         return this.replan(projectId, goal, changes, onlyNotStarted)
@@ -734,7 +753,7 @@ export class OrchestratorWork {
   }
 
   planAgain(projectId: string, goalId: string): Promise<void> {
-    return this.inTurn(async () => {
+    return this.inTurn('plan-again', projectId, async () => {
       const goal = byId(this.d.orchestrators.get(projectId).goals, goalId, 'goal')
       if (goal.plan.state !== 'failed')
         throw new Error(t('errors.orchestrator.notFailed', { id: goalId }))
@@ -742,41 +761,63 @@ export class OrchestratorWork {
     })
   }
 
-  // The orchestrator's conversation, created on first use in a worktree of its own.
-  openSession(projectId: string): Promise<{ sessionId: string; created: boolean }> {
-    return this.inTurn(async () => {
-      const { sessionId: recorded, readOnly } = this.d.orchestrators.get(projectId)
-      if (readOnly) {
-        // A board from a newer build records no conversation and cannot record one, so it opens the latest the home worktree has.
-        const sessionId = homeConversation(this.d.state(), projectId)
-        if (sessionId === null) throw new Error(t('errors.orchestrator.olderThanData'))
-        return { sessionId, created: false }
-      }
+  // The orchestrator's conversation, created on first use in a worktree of its own. A live one opens
+  // at once; only creating one waits for the queue. It looks again there, as an open ahead of it may
+  // have created the conversation meanwhile.
+  async openSession(projectId: string): Promise<{ sessionId: string; created: boolean }> {
+    return (
+      this.openExisting(projectId) ??
+      this.inTurn(
+        'open-chat',
+        projectId,
+        async () => this.openExisting(projectId) ?? this.createConversation(projectId)
+      )
+    )
+  }
+
+  // Runs outside the queue too, so it must stay synchronous: the recorded id is read and written in
+  // one step, which keeps a newer conversation from being overwritten.
+  private openExisting(projectId: string): { sessionId: string; created: false } | null {
+    const { sessionId: recorded, readOnly } = this.d.orchestrators.get(projectId)
+    if (readOnly) {
+      // A board from a newer build records no conversation and cannot record one, so it opens the latest the home worktree has.
+      const sessionId = homeConversation(this.d.state(), projectId)
+      if (sessionId === null) throw new Error(t('errors.orchestrator.olderThanData'))
+      return { sessionId, created: false }
+    }
+    const home = orchestratorHome(this.d.state(), projectId, recorded)
+    if (!home || !('sessionId' in home)) return null
+    try {
+      if (home.sessionId !== recorded) this.opened(projectId, home.sessionId)
       this.summarise(projectId, true)
-      const home = orchestratorHome(this.d.state(), projectId, recorded)
-      if (home && 'sessionId' in home) {
-        if (home.sessionId !== recorded) this.opened(projectId, home.sessionId)
-        return { sessionId: home.sessionId, created: false }
-      }
-      const agent = builderAgent(this.d.state(), projectId)
-      const options = {
-        ...this.d.startOptions(projectId, agent),
-        skillFlowId: null,
-        model: orchestratorModel(agent)
-      }
-      const sessionId = await this.homeSession(projectId, agent, options)
-      // A name set by hand keeps the first message from retitling the conversation.
-      this.d.sessions.renameSession(sessionId, t('orchestrator.title'))
-      this.opened(projectId, sessionId)
-      return { sessionId, created: true }
-    })
+    } catch (error) {
+      this.d.report(messageOf(error))
+    }
+    return { sessionId: home.sessionId, created: false }
+  }
+
+  private async createConversation(
+    projectId: string
+  ): Promise<{ sessionId: string; created: true }> {
+    this.summarise(projectId, true)
+    const agent = builderAgent(this.d.state(), projectId)
+    const options = {
+      ...this.d.startOptions(projectId, agent),
+      skillFlowId: null,
+      model: orchestratorModel(agent)
+    }
+    const sessionId = await this.homeSession(projectId, agent, options)
+    // A name set by hand keeps the first message from retitling the conversation.
+    this.d.sessions.renameSession(sessionId, t('orchestrator.title'))
+    this.opened(projectId, sessionId)
+    return { sessionId, created: true }
   }
 
   // Stops the task at once, whatever it is doing: its builder, its checkers and a running test round.
   // It gives its slot up and keeps its worktree and branch. Recorded first, so a run that ends on
   // its own after the stop finds the task put aside and leaves it so.
   async putAside(projectId: string, taskId: string): Promise<void> {
-    await this.inTurn(async () => {
+    await this.inTurn('put-aside', projectId, async () => {
       const task = this.allowed(projectId, taskId, putAsideRefusal)
       this.d.orchestrators.dispatch(projectId, { type: 'task-put-aside', taskId, at: stamp() })
       await this.stopAll(task)
@@ -787,7 +828,7 @@ export class OrchestratorWork {
   // Removes a task put aside with its worktree and branch, whatever is uncommitted in them. If the
   // removal fails part way the task stays, put aside, and deleting it again finishes the job.
   async deleteTask(projectId: string, taskId: string): Promise<void> {
-    await this.inTurn(() => this.deleteAside(projectId, taskId))
+    await this.inTurn('delete-task', projectId, () => this.deleteAside(projectId, taskId))
     await this.slotFreed(projectId)
   }
 
@@ -817,7 +858,7 @@ export class OrchestratorWork {
     idsOf: (state: OrchestratorState) => string[]
   ): Promise<void> {
     try {
-      await this.inTurn(async () => {
+      await this.inTurn('delete-aside-tasks', projectId, async () => {
         const failures: string[] = []
         for (const id of idsOf(this.d.orchestrators.get(projectId)))
           try {
@@ -837,7 +878,7 @@ export class OrchestratorWork {
   // put aside, and cancelling it again finishes the job.
   async cancelGoal(projectId: string, goalId: string): Promise<void> {
     try {
-      await this.inTurn(async () => {
+      await this.inTurn('cancel-goal', projectId, async () => {
         const state = this.d.orchestrators.get(projectId)
         const goal = byId(state.goals, goalId, 'goal')
         if (goal.finishedAt)
@@ -868,7 +909,7 @@ export class OrchestratorWork {
   // hold finds its task put aside and leaves it so. A planner at work finishes its plan, whose tasks
   // wait for Resume. All goals are checked before any is held.
   async holdGoals(projectId: string, goalIds: readonly string[]): Promise<void> {
-    await this.inTurn(async () => {
+    await this.inTurn('hold-goals', projectId, async () => {
       for (const goalId of goalIds) {
         const refusal = holdGoalRefusal(this.d.orchestrators.get(projectId), goalId)
         if (refusal !== null) throw new CommandRefusal(refusal)
@@ -894,7 +935,7 @@ export class OrchestratorWork {
 
   // Only the order of the queue changes; the next freed slot goes by it.
   async moveGoal(projectId: string, goalId: string, move: GoalMove): Promise<void> {
-    await this.inTurn(async () => {
+    await this.inTurn('move-goal', projectId, async () => {
       for (const event of goalMoveEvents(
         this.d.orchestrators.get(projectId),
         goalId,
@@ -908,7 +949,7 @@ export class OrchestratorWork {
   // Their tasks go on where they stopped as slots free up, before any new task starts, in the goals'
   // old order. All goals are checked before any is resumed.
   async resumeGoals(projectId: string, goalIds: readonly string[]): Promise<void> {
-    await this.inTurn(async () => {
+    await this.inTurn('resume-goals', projectId, async () => {
       const state = this.d.orchestrators.get(projectId)
       for (const goalId of goalIds) {
         const refusal = resumeGoalRefusal(state, goalId)
@@ -935,7 +976,7 @@ export class OrchestratorWork {
 
   // Its planner goes too, and a plan it gives later is refused because no goal waits for it.
   async deleteGoal(projectId: string, goalId: string): Promise<void> {
-    await this.inTurn(async () => {
+    await this.inTurn('delete-goal', projectId, async () => {
       const state = this.d.orchestrators.get(projectId)
       const goal = byId(state.goals, goalId, 'goal')
       const started = startedTasks(state, goal.id)
@@ -962,7 +1003,7 @@ export class OrchestratorWork {
   }
 
   async resume(projectId: string, taskId: string): Promise<void> {
-    await this.inTurn(async () => {
+    await this.inTurn('resume-task', projectId, async () => {
       const aside = this.allowed(projectId, taskId, resumeRefusal)
       const room = roomOnThisMac(this.macLimit(), this.d.orchestrators.all())
       if (
@@ -985,7 +1026,7 @@ export class OrchestratorWork {
   private async goOn(projectId: string, taskId: string, carryOnText?: string): Promise<void> {
     const task = findTask(this.d.orchestrators.get(projectId), taskId)
     if (task.status !== 'running') return
-    if (task.step === 'building' && this.builderOf(task) && task.setUpFrom !== SETUP_FAILED)
+    if (task.step === 'building' && this.builderOf(task) && !isUnbriefed(task))
       await this.start(projectId, task, carryOnText)
     else await this.continueAt(projectId, task, carryOnText)
   }
@@ -1020,7 +1061,7 @@ export class OrchestratorWork {
   // Try once more: a stuck task carries on at its step, with one more round when it ran out of them.
   // byAuthor: the author asked for it, which alone resets the task's automatic tries.
   async retry(projectId: string, taskId: string, byAuthor = false): Promise<void> {
-    await this.inTurn(() => this.retryNow(projectId, taskId, byAuthor))
+    await this.inTurn('retry-task', projectId, () => this.retryNow(projectId, taskId, byAuthor))
     await this.startQueued(projectId)
   }
 
@@ -1093,7 +1134,7 @@ export class OrchestratorWork {
 
   // Queued behind the turn going now, so it may be asked for from inside one.
   private retryStuckSoon(projectId: string): void {
-    void this.inTurn(() => this.stalls.retryStuck(projectId))
+    void this.inTurn('retry-stuck', projectId, () => this.stalls.retryStuck(projectId))
   }
 
   // A task that was stuck or put aside carries on at the step and phase it stopped at.
@@ -1103,15 +1144,11 @@ export class OrchestratorWork {
     carryOnText?: string
   ): Promise<void> {
     if (task.step === 'building') {
-      if (task.setUpFrom !== SETUP_FAILED) return this.carryOn(projectId, task, carryOnText)
-      // The builder never got its task: set up again, then give it.
-      const builder = this.builderOf(task)
+      if (!isUnbriefed(task)) return this.carryOn(projectId, task, carryOnText)
       const molyTask = this.d.state().tasks.find(({ id }) => id === task.molyTaskId)
       try {
-        if (!builder || !molyTask) throw new Error(t('orchestrator.builderGone'))
-        await this.setUpDependenciesThen(projectId, task, molyTask, builder.sessionId, () =>
-          this.brief(projectId, task, molyTask.id, builder.sessionId)
-        )
+        if (!molyTask) throw new Error(t('orchestrator.builderGone'))
+        await this.setUpThenGive(projectId, task, molyTask)
       } catch (error) {
         this.failedStart(projectId, task, error)
       }
@@ -1139,7 +1176,7 @@ export class OrchestratorWork {
 
   // Run again: the whole suite runs on main's tip now, whether or not a run is due.
   async runAllTests(projectId: string): Promise<void> {
-    await this.inTurn(async () => {
+    await this.inTurn('run-all-tests', projectId, async () => {
       const main = await this.mainTip(projectId)
       if (!main.commit) throw new LocalizedError('orchestrator.fullRun.noCommit')
       // The author's Run again starts at once, so it holds no share to release.
@@ -1161,10 +1198,12 @@ export class OrchestratorWork {
 
   // The worktree, its branch and sessions stay; it becomes a task at its current step. A turn that
   // is running finishes first: its end moves the task on.
-  handOver(taskId: string, built: boolean): Promise<void> {
-    return this.inTurn(async () => {
+  async handOver(taskId: string, built: boolean): Promise<void> {
+    // Only the project is read before the turn; the task may change while the job waits.
+    const { projectId } = byId(this.d.state().tasks, taskId, 'task')
+    return this.inTurn('hand-over-task', projectId, async () => {
       const state = this.d.state()
-      const { projectId, title } = byId(state.tasks, taskId, 'task')
+      const { title } = byId(state.tasks, taskId, 'task')
       const builder = builderForHandOver(state, this.d.orchestrators.get(projectId), taskId)
       // Before a running turn can end, so that end already runs the checks.
       const flow = await this.namedFlow(
@@ -1210,12 +1249,13 @@ export class OrchestratorWork {
   // builder on the session's run carries it on, its conversation riding along with whatever prompt
   // comes first: the brief, or for work handed over as built, a check's fix request. Gives the
   // commit it started from.
-  private handOverSession(sessionId: string, built: boolean): Promise<string> {
-    return this.inTurn(async () => {
+  private async handOverSession(sessionId: string, built: boolean): Promise<string> {
+    const { taskId } = byId(this.d.state().sessions, sessionId, 'session')
+    // Only the project is read before the turn; the task may change while the job waits.
+    const { projectId } = byId(this.d.state().tasks, taskId, 'task')
+    return this.inTurn('hand-over-session', projectId, async () => {
       const state = this.d.state()
-      const { taskId } = byId(state.sessions, sessionId, 'session')
       const from = byId(state.tasks, taskId, 'task')
-      const { projectId } = from
       const handed = sessionForHandOver(state, this.d.orchestrators.get(projectId), sessionId)
       const { repoPath } = byId(state.projects, projectId, 'project')
       const startAt = await branchTip(repoPath, from.branch, await this.d.gitEnv(projectId))
@@ -1228,7 +1268,7 @@ export class OrchestratorWork {
       )
       const ids = { goalId: randomUUID(), taskId: randomUUID() }
       const source = { kind: 'session' as const, sessionId, sessionTitle: handed.name }
-      for (const event of handOverEvents(created.task, run, ids, stamp(), source))
+      for (const event of handOverEvents(created.task, run, ids, stamp(), source, built))
         this.d.orchestrators.dispatch(projectId, event)
       const task = findTask(this.d.orchestrators.get(projectId), ids.taskId)
       try {
@@ -1237,11 +1277,7 @@ export class OrchestratorWork {
           text: handedContext(handed, from.branch, await this.conversationOf(sessionId)),
           startsTurn: false
         })
-        await this.setUpDependenciesThen(projectId, task, created.task, created.session.id, () =>
-          built
-            ? this.built(projectId, task.id, created.session.id)
-            : this.brief(projectId, task, created.task.id, created.session.id)
-        )
+        await this.setUpThenGive(projectId, task, created.task)
       } catch (error) {
         this.failedStart(projectId, task, error)
       }
@@ -1262,7 +1298,7 @@ export class OrchestratorWork {
       if (!this.d.orchestrators.canAct(projectId)) continue
       this.summarise(projectId, false)
       this.followWaits(projectId)
-      await this.inTurn(() => this.stalls.retryStuck(projectId))
+      await this.inTurn('retry-stuck', projectId, () => this.stalls.retryStuck(projectId))
       await this.startQueued(projectId)
     }
     this.armClock()
@@ -1453,7 +1489,14 @@ export class OrchestratorWork {
     taskId: string,
     setAsideFor?: string
   ): Promise<FilesInTheWay | null> {
-    const inTheWay = await this.inTurn(() =>
+    // A task can read ready while its builder's ended turn still closes. Waited for outside the
+    // queue, which a turn-end handler may itself wait for.
+    await Promise.all(
+      this.acceptable(projectId, taskId).map(({ molyTaskId }) =>
+        molyTaskId === null ? undefined : this.d.sessions.endedTurnsClosed(molyTaskId)
+      )
+    )
+    const inTheWay = await this.inTurn('accept', projectId, () =>
       this.acceptInOrder(projectId, this.acceptable(projectId, taskId), setAsideFor)
     )
     // Not waited for, so a slow Linear never holds up the author's Accept.
@@ -1464,17 +1507,21 @@ export class OrchestratorWork {
   // The author's accept asked through the orchestrator. While an agent still works in the task or
   // one it needs, it is marked and waits: mergeReadyTasks accepts it once they all stop.
   async acceptOrWait(projectId: string, taskId: string): Promise<FilesInTheWay | null> {
-    const outcome = await this.inTurn(async (): Promise<FilesInTheWay | null> => {
-      const order = this.acceptable(projectId, taskId)
-      try {
-        if (!this.agentsAtWork(order)) return await this.acceptInOrder(projectId, order)
-      } catch (error) {
-        // An agent that started while the accept read git refuses its lock; the accept waits for it.
-        if (!this.agentsAtWork(order)) throw error
+    const outcome = await this.inTurn(
+      'accept-or-wait',
+      projectId,
+      async (): Promise<FilesInTheWay | null> => {
+        const order = this.acceptable(projectId, taskId)
+        try {
+          if (!this.agentsAtWork(order)) return await this.acceptInOrder(projectId, order)
+        } catch (error) {
+          // An agent that started while the accept read git refuses its lock; the accept waits for it.
+          if (!this.agentsAtWork(order)) throw error
+        }
+        this.d.orchestrators.dispatch(projectId, { type: 'task-accept-asked', taskId, at: stamp() })
+        return null
       }
-      this.d.orchestrators.dispatch(projectId, { type: 'task-accept-asked', taskId, at: stamp() })
-      return null
-    })
+    )
     void this.startQueued(projectId)
     return outcome
   }
@@ -1529,7 +1576,7 @@ export class OrchestratorWork {
   }
 
   async closeUnchanged(projectId: string, taskId: string): Promise<void> {
-    await this.inTurn(async () => {
+    await this.inTurn('close-unchanged', projectId, async () => {
       this.allowed(projectId, taskId, unchangedRefusal)
       await this.closeFound(projectId, taskId)
     })
@@ -1538,7 +1585,7 @@ export class OrchestratorWork {
 
   // Its builder gets another turn; what it commits then goes through checks as a fix does.
   async sendBackUnchanged(projectId: string, taskId: string): Promise<void> {
-    await this.inTurn(async () => {
+    await this.inTurn('send-back-unchanged', projectId, async () => {
       this.allowed(projectId, taskId, unchangedRefusal)
       this.backToFixing(projectId, taskId)
       await this.carryOn(
@@ -1561,7 +1608,7 @@ export class OrchestratorWork {
   // Undo this merge: main goes back to its commit from before the merge while nothing landed after
   // it; otherwise, once the author agrees, a commit takes the merge out.
   undoMerge(projectId: string, taskId: string, revert: boolean): Promise<UndoMergeOutcome> {
-    return this.inTurn(async () => {
+    return this.inTurn('undo-merge', projectId, async () => {
       const task = findTask(this.d.orchestrators.get(projectId), taskId)
       const { merge, title } = task
       if (!merge) throw new Error(noUndoRecord(task))
@@ -1604,7 +1651,7 @@ export class OrchestratorWork {
   // Opens the author's split. It is checked in the turn that sends it; every group is built on
   // GitHub's main before any is pushed, so a conflict opens no pull request at all.
   sendPulls(projectId: string, split: readonly (readonly string[])[]): Promise<SentPull[]> {
-    return this.inTurn(async () => {
+    return this.inTurn('send-pulls', projectId, async () => {
       const { gh, repoPath, env, target, start } = await this.sendingFrom(projectId)
       const state = this.d.orchestrators.get(projectId)
       const checked = checkSplit(state, await this.carries(projectId, repoPath, start, env), split)
@@ -1716,13 +1763,15 @@ export class OrchestratorWork {
 
   // Merges a sent pull request on GitHub; only the author asks for it.
   async mergeSent(projectId: string, number: number): Promise<void> {
-    await this.inTurn(() => this.sentPulls.merge(projectId, number, this.openPulls(projectId)))
+    await this.inTurn('merge-pull', projectId, () =>
+      this.sentPulls.merge(projectId, number, this.openPulls(projectId))
+    )
     void this.startQueued(projectId)
   }
 
   // The author names the task whose builder fixes what a sent pull request needs.
   fixSent(projectId: string, number: number, taskId: string): Promise<void> {
-    return this.inTurn(() =>
+    return this.inTurn('assign-pull-fix', projectId, () =>
       this.sentPulls.assignFix(projectId, number, taskId, this.openPulls(projectId))
     )
   }
@@ -1742,7 +1791,7 @@ export class OrchestratorWork {
       if (view.repositories[projectId]?.kind !== 'read') continue
       const { tasks, sent } = this.d.orchestrators.get(projectId)
       if (!tasks.some(waitsOnPull) && !sent.some(followed)) continue
-      const moved = await this.inTurn(async () => {
+      const moved = await this.inTurn('follow-pulls', projectId, async () => {
         let any = false
         for (const { id } of this.d.orchestrators.get(projectId).tasks.filter(waitsOnPull))
           if (await this.followPull(projectId, id)) any = true
@@ -1784,9 +1833,9 @@ export class OrchestratorWork {
           : outcome === 'not-started'
             ? notStartedReason(session.agent, turn.error)
             : t('orchestrator.sentPull.fixStuck')
-      await this.inTurn(() => this.sentPulls.fixTurnEnded(projectId, fixing, failure)).catch(
-        (error: unknown) => this.d.report(messageOf(error))
-      )
+      await this.inTurn('pull-fix-ended', projectId, () =>
+        this.sentPulls.fixTurnEnded(projectId, fixing, failure)
+      ).catch((error: unknown) => this.d.report(messageOf(error)))
       return
     }
     const task = workingTask(this.d.orchestrators.get(projectId), molyTask.id)
@@ -1826,8 +1875,13 @@ export class OrchestratorWork {
         at: stamp()
       })
       void this.slotFreed(projectId)
-    } else if (task.step === 'building') await this.built(projectId, task.id, turn.sessionId)
-    else await this.advance(projectId, task.id, 'builder')
+    } else if (task.step === 'building') {
+      // The turn was the author's own: the task itself is still to come, or waits behind it.
+      if (this.installs.has(task.id) || this.promptQueued(turn.sessionId)) return
+      if (isUnbriefed(task))
+        await this.inTurn('brief-builder', projectId, () => this.giveUnbriefed(projectId, task.id))
+      else await this.built(projectId, task.id, turn.sessionId)
+    } else await this.advance(projectId, task.id, 'builder')
   }
 
   // The task keeps its slot while it waits.
@@ -1847,7 +1901,7 @@ export class OrchestratorWork {
         .get(projectId)
         .tasks.filter(({ status }) => status === 'waits-connection')
       for (const { id } of waiting) {
-        await this.inTurn(async () => {
+        await this.inTurn('connection-back', projectId, async () => {
           const task = this.d.orchestrators.get(projectId).tasks.find((one) => one.id === id)
           if (task?.status !== 'waits-connection') return
           const builder = this.builderOf(task)
@@ -1858,7 +1912,7 @@ export class OrchestratorWork {
         await this.startQueued(projectId)
       }
       if (this.disposed) return
-      await this.inTurn(() => this.stalls.retryStuck(projectId, true))
+      await this.inTurn('retry-stuck', projectId, () => this.stalls.retryStuck(projectId, true))
       await this.startQueued(projectId)
     }
   }
@@ -1871,14 +1925,14 @@ export class OrchestratorWork {
   // rejects: a project that cannot be read is reported and left as it was.
   async reconcile(projectId: string): Promise<void> {
     // A planner handed over to a new session plans on in it.
-    const planning = this.inTurn(() =>
+    const planning = this.inTurn('plan-goals', projectId, () =>
       this.planWaiting(projectId, (sessionId) => {
         const state = this.d.state()
         const planner = orchestratorConversation(state, sessionId)
         return planner === null || !builderIsAlive(state, planner)
       })
     )
-    const tasks = this.inTurn(async () => {
+    const tasks = this.inTurn('reconcile-tasks', projectId, async () => {
       try {
         await this.sentPulls.recover(projectId)
         await this.reconcileNow(projectId)
@@ -1910,11 +1964,12 @@ export class OrchestratorWork {
     await Promise.all([
       ...this.advancing.values(),
       ...this.testing.values(),
+      this.installs.dispose(),
       ...this.moves,
       ...[...this.mainRuns.values()].map(({ done }) => done),
       this.batches.dispose()
     ])
-    await this.serial
+    await this.turns.settled()
   }
 
   // Runs inside a turn. A planner that stopped part way through a quit carries on; every other goal
@@ -2200,7 +2255,7 @@ export class OrchestratorWork {
       await this.d.checks.built(plannerId, { title: plannerName(goal) })
     } catch (error) {
       this.d.report(messageOf(error))
-      await this.inTurn(async () => {
+      await this.inTurn('start-plan-check', projectId, async () => {
         const plan = this.d.orchestrators
           .get(projectId)
           .goals.find(({ id }) => id === goal.id)?.plan
@@ -2225,7 +2280,7 @@ export class OrchestratorWork {
 
   private async checkPlans(projectId: string): Promise<void> {
     if (!this.d.orchestrators.canAct(projectId)) return
-    const used = await this.inTurn(async () => {
+    const used = await this.inTurn('settle-plan-checks', projectId, async () => {
       try {
         return await this.settlePlanChecks(projectId)
       } catch (error) {
@@ -2342,7 +2397,7 @@ export class OrchestratorWork {
     )
       return
     if (this.promptQueued(turn.sessionId)) return
-    void this.inTurn(async () => {
+    void this.inTurn('planner-ended', projectId, async () => {
       const goal = plannedBy(this.d.state(), this.d.orchestrators.get(projectId), turn.sessionId)
       if (goal) this.failPlan(projectId, goal.id, outcome === 'built' ? 'no-plan' : 'stopped')
       this.removePlanners(projectId, turn.sessionId)
@@ -2378,7 +2433,7 @@ export class OrchestratorWork {
     const issues = await this.readLinear(projectId)
     const states = await this.readTicketStates(projectId)
     const inMain = await this.readInMain(projectId)
-    return this.inTurn(async () => {
+    return this.inTurn('start-queued', projectId, async () => {
       // A quit may dispose this while the reads wait; dispose waits only for turns queued before
       // it, so this one would start git and gh that outlive the app.
       if (this.disposed) return
@@ -2737,9 +2792,7 @@ export class OrchestratorWork {
         at: stamp()
       })
       this.moveTicket(projectId, task.id, 'building')
-      await this.setUpDependenciesThen(projectId, task, created.task, created.session.id, () =>
-        this.brief(projectId, task, created.task.id, created.session.id)
-      )
+      await this.setUpThenGive(projectId, task, created.task)
     } catch (error) {
       this.failedStart(projectId, task, error)
     }
@@ -2772,26 +2825,72 @@ export class OrchestratorWork {
     })
   }
 
-  // A new task's work goes on once the dependencies stand. A pause or a move that lands during the
-  // setup wins: the work does not go on.
-  private async setUpDependenciesThen(
+  // Runs inside a turn. The task is given out once its dependencies stand: at once when there is
+  // nothing to install, otherwise in a later turn, so this resolves once the install has started.
+  private async setUpThenGive(
     projectId: string,
     task: OrchestratorTask,
-    molyTask: Task,
-    builderId: string,
-    next: () => Promise<void>
+    molyTask: Task
   ): Promise<void> {
-    const room = this.testRoom(projectId, task.id)
-    const failure = await this.setUp(projectId, task, molyTask, builderId, 'new', room).finally(
-      room.release
+    const needed = await this.prepareInstall(projectId, task, molyTask, 'new')
+    if (!needed) return this.giveTask(projectId, task.id)
+    if (this.leaving()) return
+    this.installs.start(
+      projectId,
+      task.id,
+      async (signal) => {
+        const room = this.testRoom(projectId, task.id)
+        try {
+          const failure = await this.install(needed, molyTask.worktreePath, room, signal)
+          if (failure !== null) throw new Error(failure)
+        } finally {
+          room.release()
+        }
+      },
+      (error) => this.installEnded(projectId, task.id, needed.lockfileHash, error)
     )
-    const now = this.d.orchestrators.get(projectId).tasks.find(({ id }) => id === task.id)
-    if (now?.status !== 'running') {
-      if (failure) this.d.report(failure)
+  }
+
+  // Runs inside a turn. A pause, a move or a deletion that landed during the install wins.
+  private async installEnded(
+    projectId: string,
+    taskId: string,
+    lockfileHash: string,
+    error: unknown
+  ): Promise<void> {
+    if (this.leaving()) return
+    const task = this.d.orchestrators.canAct(projectId)
+      ? this.d.orchestrators.get(projectId).tasks.find(({ id }) => id === taskId)
+      : undefined
+    if (task?.status !== 'running' || task.step !== 'building') {
+      if (error !== null) this.d.report(messageOf(error))
       return
     }
-    if (failure) throw new Error(failure)
-    await next()
+    try {
+      if (error !== null) throw error
+      this.recordSetUp(projectId, taskId, lockfileHash)
+      await this.giveTask(projectId, taskId)
+    } catch (failure) {
+      this.failedStart(projectId, task, failure)
+      if (!this.leaving()) void this.slotFreed(projectId)
+    }
+  }
+
+  // Its builder may have changed during the setup, so it is read now.
+  private async giveTask(projectId: string, taskId: string): Promise<void> {
+    const task = findTask(this.d.orchestrators.get(projectId), taskId)
+    const builder = this.builderOf(task)
+    if (!builder) throw new Error(t('orchestrator.builderGone'))
+    if (task.asBuilt) await this.built(projectId, taskId, builder.sessionId)
+    else await this.brief(projectId, task, builder.molyTaskId, builder.sessionId)
+  }
+
+  // Runs inside a turn. The builder worked for the author before it ever got its task, as after a
+  // limit or a restart. An install still going gives the task out itself.
+  private async giveUnbriefed(projectId: string, taskId: string): Promise<void> {
+    const task = findTask(this.d.orchestrators.get(projectId), taskId)
+    if (task.status === 'running' && isUnbriefed(task) && !this.installs.has(taskId))
+      await this.continueAt(projectId, task)
   }
 
   // The builder's prompt, which says whether Moly Lab set its dependencies up and how to install
@@ -2802,83 +2901,110 @@ export class OrchestratorWork {
     molyTaskId: string,
     builderId: string
   ): Promise<void> {
-    const { goals, settings, tasks } = this.d.orchestrators.get(projectId)
-    const goal = byId(goals, task.goalId, 'goal')
-    const { agent } = byId(this.d.state().sessions, builderId, 'session')
-    const tests = await this.builderTestsOf(projectId, goal, agent)
-    // Read now: the task given may predate the setup that just ran.
-    const { setUpFrom } = byId(tasks, task.id, 'task')
-    const { worktreePath } = byId(this.d.state().tasks, molyTaskId, 'task')
-    await this.d.sessions.sendPrompt(
-      builderId,
-      builderPrompt(goal, task, tests, {
+    try {
+      const { goals, settings, tasks } = this.d.orchestrators.get(projectId)
+      const goal = byId(goals, task.goalId, 'goal')
+      const { agent } = byId(this.d.state().sessions, builderId, 'session')
+      const tests = await this.builderTestsOf(projectId, goal, agent)
+      // Read now: the task given may predate the setup that just ran.
+      const { setUpFrom } = byId(tasks, task.id, 'task')
+      const { worktreePath } = byId(this.d.state().tasks, molyTaskId, 'task')
+      const prompt = builderPrompt(goal, task, tests, {
         ready: setUpFrom !== undefined && setUpFrom !== SETUP_FAILED,
         linkedInstall: await readLinkedInstall(worktreePath, settings.setupCommand)
       })
-    )
+      await this.d.sessions.sendPrompt(builderId, prompt)
+    } catch (error) {
+      // It never got the task, so the next try gives it again instead of the words to carry on.
+      this.recordSetUp(projectId, task.id, SETUP_FAILED)
+      throw error
+    }
   }
 
-  // Sets the task's dependencies up in its worktree: always for a new task or after a check could not
-  // find a command, otherwise when its lockfile changed since the last setup or its dependency folder
-  // is missing or a dead link. A task from before the setup was recorded is checked by its folder
-  // alone. When it may, it links the main folder's node_modules instead of installing; never after
-  // a missing command, which an install of the task's own may bring. Returns what failed, or null.
-  private async setUp(
+  // Sets the dependencies of a task under test up again when they no longer stand. Returns what
+  // failed, or null. A stop that lands at any moment of it rejects before the command starts.
+  private setUp(
     projectId: string,
     task: OrchestratorTask,
     molyTask: Task,
-    builderId: string,
-    cause: 'new' | 'missingCommand' | null,
+    cause: 'missingCommand' | null,
     room: TestRoom
   ): Promise<string | null> {
-    const { repoPath } = byId(this.d.state().projects, projectId, 'project')
-    const found = await this.dependencies(projectId, molyTask)
-    if (!found.command) return null
-    const record = (lockfileHash = found.lockfileHash): void => {
-      this.d.orchestrators.dispatch(projectId, {
-        type: 'task-set-up',
-        taskId: task.id,
-        lockfileHash,
-        at: stamp()
-      })
-    }
-    const reason = setupReason({
-      recorded: task.setUpFrom,
-      hash: found.lockfileHash,
-      folderPresent: found.folderPresent,
-      staleLink: found.staleLink
+    return this.stoppable(task.id, async (signal) => {
+      const needed = await this.prepareInstall(projectId, task, molyTask, cause)
+      if (!needed) return null
+      const failure = await this.install(needed, molyTask.worktreePath, room, signal)
+      if (failure === null) this.recordSetUp(projectId, task.id, needed.lockfileHash)
+      return failure
     })
-    const why = cause ?? reason
+  }
+
+  // Readies the task's worktree for its dependencies and gives the install it needs, or null when
+  // they stand. They are set up always for a new task or after a check could not find a command,
+  // otherwise when its lockfile changed since the last setup or its dependency folder is missing or
+  // a dead link. A task from before the setup was recorded is checked by its folder alone. When it
+  // may, this links the main folder's node_modules and no install is needed; never after a missing
+  // command, which an install of the task's own may bring, nor while a stopped install may still
+  // write there.
+  private async prepareInstall(
+    projectId: string,
+    task: OrchestratorTask,
+    molyTask: Task,
+    cause: 'new' | 'missingCommand' | null
+  ): Promise<NeededInstall | null> {
+    const { command, lockfileHash, folder, folderPresent, linkMain, staleLink } =
+      await this.dependencies(projectId, molyTask)
+    if (!command) {
+      if (task.setUpFrom === SETUP_FAILED) this.recordSetUp(projectId, task.id, undefined)
+      return null
+    }
+    const why =
+      cause ??
+      setupReason({ recorded: task.setUpFrom, hash: lockfileHash, folderPresent, staleLink })
     if (why === null) {
-      if (task.setUpFrom === undefined) record()
+      if (task.setUpFrom === undefined) this.recordSetUp(projectId, task.id, lockfileHash)
       return null
     }
-    if (why !== 'new') this.notice(builderId, t(`orchestrator.setupAgain.${why}`))
-    // A setup cut short leaves a half-filled folder, so it counts as failed.
-    const failed = (error: unknown): never => {
-      record(SETUP_FAILED)
-      throw error
+    if (why !== 'new')
+      this.notice(molyTask.builderSessionId ?? '', t(`orchestrator.setupAgain.${why}`))
+    // A setup cut short leaves a half-filled folder, so it counts as failed until it stands, even
+    // after a crash.
+    this.recordSetUp(projectId, task.id, SETUP_FAILED)
+    if (linkMain && why !== 'missingCommand' && !this.installs.has(task.id)) {
+      const { repoPath } = byId(this.d.state().projects, projectId, 'project')
+      const env = await this.d.gitEnv(projectId)
+      if (await linkMainModules(repoPath, molyTask.worktreePath, env)) {
+        this.recordSetUp(projectId, task.id, lockfileHash)
+        return null
+      }
     }
-    const cwd = molyTask.worktreePath
-    if (
-      found.linkMain &&
-      why !== 'missingCommand' &&
-      (await linkMainModules(repoPath, cwd, await this.d.gitEnv(projectId)).catch(failed))
-    ) {
-      record()
-      return null
-    }
-    if (found.folder) await dropFolderLink(found.folder).catch(failed)
-    const run = await this.testRun(task.id, found.command, cwd, room).catch(failed)
-    if (!run.passed) {
-      record(SETUP_FAILED)
-      return t('orchestrator.setupFailed', {
-        command: found.command.join(' '),
-        output: run.output.slice(-OUTPUT_TAIL)
-      })
-    }
-    record()
-    return null
+    return { command, lockfileHash, folder }
+  }
+
+  // Gives what failed, or null.
+  private async install(
+    { command, folder }: NeededInstall,
+    cwd: string,
+    room: TestRoom,
+    signal: AbortSignal
+  ): Promise<string | null> {
+    if (folder) await dropFolderLink(folder)
+    const run = await this.runInRoom(command, cwd, room, signal)
+    return run.passed
+      ? null
+      : t('orchestrator.setupFailed', {
+          command: command.join(' '),
+          output: run.output.slice(-OUTPUT_TAIL)
+        })
+  }
+
+  private recordSetUp(projectId: string, taskId: string, setUpFrom: string | undefined): void {
+    this.d.orchestrators.dispatch(projectId, {
+      type: 'task-set-up',
+      taskId,
+      lockfileHash: setUpFrom,
+      at: stamp()
+    })
   }
 
   private dependencies(
@@ -2969,7 +3095,8 @@ export class OrchestratorWork {
       try {
         const sessionId = await this.replaceBuilder(projectId, builder, builds)
         this.recordSwitch(projectId, task, builds)
-        await this.brief(projectId, task, builder.molyTaskId, sessionId)
+        if (isUnbriefed(task)) await this.giveUnbriefed(projectId, task.id)
+        else await this.brief(projectId, task, builder.molyTaskId, sessionId)
       } catch (error) {
         this.failedStart(projectId, task, error)
       }
@@ -3015,6 +3142,11 @@ export class OrchestratorWork {
     throw new Error(t(exists ? errors.wrongKind : errors.gone, { name }))
   }
 
+  // Tasks Moly Lab itself works on now, whose idle builder is not stopped.
+  private busyTasks(): Set<string> {
+    return new Set([...this.installs.taskIds(), ...this.testing.keys(), ...this.advancing.keys()])
+  }
+
   private async reconcileNow(projectId: string): Promise<void> {
     // A run left going by the last quit has no process any more.
     if (this.d.orchestrators.get(projectId).fullRun.running && !this.mainRuns.has(projectId))
@@ -3030,8 +3162,8 @@ export class OrchestratorWork {
       tasks,
       await this.d.gitEnv(projectId)
     )
-    // A task that began checking or testing while git was read is not stopped.
-    for (const id of [...this.testing.keys(), ...this.advancing.keys()]) reality.delete(id)
+    // A task that is installing, or began checking or testing while git was read, is not stopped.
+    for (const id of this.busyTasks()) reality.delete(id)
     for (const { taskId, event, remedy } of reconcileTasks(
       this.d.orchestrators.get(projectId),
       reality,
@@ -3067,8 +3199,11 @@ export class OrchestratorWork {
         return await this.advance(projectId, taskId, 'restart')
       }
       if (!builder) throw new Error(t('orchestrator.noBuilder'))
-      else if (builder.quitWork) await this.d.sessions.resumeQuitWork(builder.id)
-      else await this.d.sessions.sendPrompt(builder.id, tEnglish('orchestrator.agent.carryOn'))
+      const held = builder.quitWork
+      if (held) await this.d.sessions.resumeQuitWork(builder.id)
+      if (isUnbriefed(task)) return await this.continueAt(projectId, task)
+      if (!held)
+        await this.d.sessions.sendPrompt(builder.id, tEnglish('orchestrator.agent.carryOn'))
     } catch (error) {
       if (this.leaving()) return
       this.stuckOn(projectId, taskId, error, task.builder.agent)
@@ -3347,13 +3482,19 @@ export class OrchestratorWork {
   private promptQueued(sessionId: string): boolean {
     return this.d
       .state()
-      .pendingPrompts.some((prompt) => prompt.sessionId === sessionId && prompt.status === 'queued')
+      .pendingPrompts.some(
+        (prompt) =>
+          prompt.sessionId === sessionId && prompt.status === 'queued' && prompt.startsTurn
+      )
   }
 
   private test(projectId: string, taskId: string): void {
-    const run = this.testRound(projectId, taskId)
+    const latest = (): boolean => this.testing.get(taskId) === run
+    const run: Promise<void> = this.testRound(projectId, taskId, this.testing.get(taskId), latest)
     this.testing.set(taskId, run)
-    void run.finally(() => this.testing.delete(taskId))
+    void run.finally(() => {
+      if (latest()) this.testing.delete(taskId)
+    })
   }
 
   // Ready tasks that depend on the task that merged take in the branch it merged into and run their
@@ -3459,6 +3600,7 @@ export class OrchestratorWork {
 
   private async stopAll(task: OrchestratorTask): Promise<void> {
     this.testRuns.get(task.id)?.abort()
+    this.installs.stop(task.id)
     this.batches.stop(task.id)
     await this.stopWork(task)
   }
@@ -3499,10 +3641,12 @@ export class OrchestratorWork {
     const { repoPath } = byId(this.d.state().projects, projectId, 'project')
     const env = await this.d.gitEnv(projectId)
     this.testRuns.get(task.id)?.abort()
+    this.installs.stop(task.id)
     this.batches.stop(task.id)
     let lock: TaskLock | undefined
     try {
       await this.stopWork(task)
+      await this.installs.ended(task.id)
       lock = this.d.sessions.lockTask(molyTask.id, 'orchestrator.discardLocked')
       await lock.stopAdapters()
       await discardWorktreeAndBranch(repoPath, molyTask, env)
@@ -3552,8 +3696,14 @@ export class OrchestratorWork {
 
   // One round of the typecheck and the task's own tests; a project with neither tests nor a typecheck
   // reaches ready untested. Putting the task aside while this runs wins: the task stays where the
-  // author put it.
-  private async testRound(projectId: string, taskId: string): Promise<void> {
+  // author put it. earlier: the task's round before this one, which may still be stopping; latest:
+  // whether no round began after this one, so a stopped round never speaks for a resumed task.
+  private async testRound(
+    projectId: string,
+    taskId: string,
+    earlier: Promise<void> | undefined,
+    latest: () => boolean
+  ): Promise<void> {
     const current = (): OrchestratorTask | undefined =>
       this.d.orchestrators.get(projectId).tasks.find(({ id }) => id === taskId)
     const first = current()
@@ -3576,6 +3726,8 @@ export class OrchestratorWork {
     const holds = (): boolean => {
       const task = current()
       return (
+        !this.disposed &&
+        latest() &&
         task?.status === 'running' &&
         task.step === step &&
         (step !== 'checking' || task.check?.phase === 'tests')
@@ -3634,7 +3786,11 @@ export class OrchestratorWork {
       }
       toTests()
       step = 'checking'
-      const failure = await this.setUp(projectId, first, molyTask, builderId, null, room)
+      // Neither may still write into the worktree.
+      await earlier
+      await this.installs.ended(taskId)
+      if (!holds()) return
+      const failure = await this.setUp(projectId, first, molyTask, null, room)
       if (!holds()) return
       if (failure) return stuck(failure, 'check-could-not-run')
       const runRound = (): ReturnType<typeof this.runPlan> =>
@@ -3647,14 +3803,7 @@ export class OrchestratorWork {
         isMissingCommand(result) &&
         (await this.dependencies(projectId, molyTask)).command
       ) {
-        const again = await this.setUp(
-          projectId,
-          first,
-          molyTask,
-          builderId,
-          'missingCommand',
-          room
-        )
+        const again = await this.setUp(projectId, first, molyTask, 'missingCommand', room)
         if (!holds()) return
         if (again) return stuck(again, 'check-could-not-run')
         result = await runRound()
@@ -3815,7 +3964,18 @@ export class OrchestratorWork {
     const base = await this.taskBase(projectId, taskId, molyTask, env)
     return git(
       molyTask.worktreePath,
-      ['diff', '-U0', '--no-color', '--no-ext-diff', '--no-renames', `${base}...HEAD`],
+      [
+        '-c',
+        'core.quotePath=false',
+        'diff',
+        '-U0',
+        '--no-color',
+        '--no-ext-diff',
+        '--no-renames',
+        '--src-prefix=a/',
+        '--dst-prefix=b/',
+        `${base}...HEAD`
+      ],
       env
     )
   }
@@ -3938,26 +4098,44 @@ export class OrchestratorWork {
     room: TestRoom,
     live?: LiveRunWatch
   ): Promise<TaskTestRun> {
+    return this.stoppable(taskId, (signal) => this.runInRoom(command, cwd, room, signal, live))
+  }
+
+  // Work of a task's test round that a pause, a deletion or quitting stops.
+  private async stoppable<T>(
+    taskId: string,
+    work: (signal: AbortSignal) => Promise<T>
+  ): Promise<T> {
     const run = new AbortController()
     this.testRuns.set(taskId, run)
     try {
-      await room.take(run.signal)
-      const env = await this.d.testEnv()
-      const argv = wordsCommand(command, await this.d.commandShell())
-      live?.started()
-      const result = await this.d.runTests(argv, {
-        cwd,
-        env,
-        signal: run.signal,
-        onLine: live?.line,
-        tailChars: ROUND_OUTPUT_TAIL,
-        lowPriority: true
-      })
-      const reading = live?.ended(result)
-      return reading ? { ...result, reading } : result
+      return await work(run.signal)
     } finally {
       if (this.testRuns.get(taskId) === run) this.testRuns.delete(taskId)
     }
+  }
+
+  private async runInRoom(
+    command: string[],
+    cwd: string,
+    room: TestRoom,
+    signal: AbortSignal,
+    live?: LiveRunWatch
+  ): Promise<TaskTestRun> {
+    await room.take(signal)
+    const env = await this.d.testEnv()
+    const argv = wordsCommand(command, await this.d.commandShell())
+    live?.started()
+    const result = await this.d.runTests(argv, {
+      cwd,
+      env,
+      signal,
+      onLine: live?.line,
+      tailChars: ROUND_OUTPUT_TAIL,
+      lowPriority: true
+    })
+    const reading = live?.ended(result)
+    return reading ? { ...result, reading } : result
   }
 
   private testRoom(projectId: string, taskId: string): TestRoom {
@@ -4653,16 +4831,20 @@ export class OrchestratorWork {
       at: stamp()
     })
     const stop = new AbortController()
-    const done = this.mainRun(projectId, main, stop.signal).finally(() => {
+    const done = this.mainRun(projectId, main, stop.signal, release).finally(() => {
       this.mainRuns.delete(projectId)
-      release()
     })
     this.mainRuns.set(projectId, { stop, done })
   }
 
   // A red run, or one that could not run, opens one fix task while none is open, so a run that keeps
   // failing is never left without a way on. Never rejects.
-  private async mainRun(projectId: string, main: MainTip, signal: AbortSignal): Promise<void> {
+  private async mainRun(
+    projectId: string,
+    main: MainTip,
+    signal: AbortSignal,
+    release: () => void
+  ): Promise<void> {
     let outcome: FullRunResult | { kind: 'not-run'; message: string } | { kind: 'stopped' }
     let stages: RanStage[] = []
     // A stopped run leaves the board at once, not after its copy is removed.
@@ -4686,13 +4868,15 @@ export class OrchestratorWork {
       }
       if (!this.disposed && !signal.aborted) this.d.report(outcome.message)
     } finally {
+      // Before the result asks for the turn: its holder may be a setup waiting for this room.
+      release()
       signal.removeEventListener('abort', live.end)
       stages = ranStages(this.liveTests.current().fullRuns[projectId])
       live.end()
     }
     if (signal.aborted) outcome = { kind: 'stopped' }
     if (this.disposed) return
-    await this.inTurn(async () => {
+    await this.inTurn('record-full-run', projectId, async () => {
       if (outcome.kind === 'stopped') {
         this.d.orchestrators.dispatch(projectId, {
           type: 'full-run-stopped',
@@ -4748,13 +4932,6 @@ export class OrchestratorWork {
       })
     }).catch((error: unknown) => this.d.report(messageOf(error)))
     void this.slotFreed(projectId)
-  }
-
-  // The caller gets the work's own result; the chain carries on past a failure.
-  private inTurn<T>(work: () => Promise<T>): Promise<T> {
-    const next = this.serial.then(work)
-    this.serial = next.catch(() => undefined)
-    return next
   }
 }
 

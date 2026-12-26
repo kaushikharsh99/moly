@@ -107,6 +107,238 @@ export const orchestrator: Pick<Translation<'fr'>, KeysOf<'orchestrator'>> = {
       stop: 'Arrêter'
     }
   },
+  compare: {
+    title: 'Comparaison',
+    taskTitle: '{title} · {agent}',
+    held: 'Ce travail est encore en cours de comparaison. Choisissez d’abord un résultat ou rejetez-les tous.',
+    discarding: 'Ce worktree est en cours de suppression',
+    remoteChanged:
+      'Le dépôt distant de ce projet a été ajouté ou retiré depuis le départ des agents, un choix a donc maintenant un autre effet. Choisissez à nouveau pour voir lequel.',
+    notCompared: '{agent} ne fait pas partie de cette comparaison.',
+    notReady: '{agent} n’a pas encore de résultat à utiliser.',
+    nothingToMerge:
+      '{agent} n’a fait aucun commit qui ne soit pas déjà dans votre dossier local, il n’y a donc rien à fusionner.',
+    nothingToKeep: '{agent} n’a rien changé, il n’y a donc rien à garder.',
+    decided: 'Vous avez déjà tranché cette comparaison.',
+    undecided: 'Choisissez d’abord un résultat ou rejetez-les tous.',
+    discardFailed: 'Impossible de supprimer le worktree de {agent} : {message}',
+    cutOff: 'Moly s’est fermée avant de pouvoir lancer cet agent.',
+    overLimit:
+      'Votre limite est de {limit} comptes par comparaison. Laissez un agent de côté, ou augmentez-la dans Réglages › Comparer des agents.',
+    needsPreset:
+      'Vos réglages demandent un préréglage de revue. Choisissez-en un, ou changez cela dans Réglages › Comparer des agents.',
+    noPresets:
+      'Vos réglages demandent un préréglage de revue, et il n’y en a pas encore. Créez-en un dans Skill Manager, ou changez cela dans Réglages › Comparer des agents.',
+    start: {
+      agents: 'Comparer des agents',
+      about:
+        'Confiez le même travail à 2 ou 3 agents, chacun dans son propre worktree. Moly lance les tests du projet sur chaque résultat, et vous choisissez celui à garder.',
+      text: 'Ce qu’il faut construire',
+      textPlaceholder: 'Décrivez le travail. Chaque agent reçoit les mêmes mots.',
+      choose: 'Agents (2 ou 3)',
+      pickMore: 'Choisissez au moins 2 agents à comparer.',
+      accounts: 'Comptes',
+      accountOf: 'Compte pour {agent}',
+      createsBranches: {
+        one: 'Crée {count} branche depuis',
+        many: 'Crée {count} branches depuis'
+      },
+      uses: {
+        one: 'Utilise {count} compte sur votre limite de {limit}',
+        many: 'Utilise {count} comptes sur votre limite de {limit}'
+      },
+      submit: { one: 'Lancer {count} agent', many: 'Lancer {count} agents' }
+    },
+    settings: {
+      title: 'Comparer des agents',
+      lead: 'Confiez le même travail à 2 ou 3 agents et gardez un résultat. Voici comment commence une nouvelle comparaison.',
+      agents: 'Agents à comparer',
+      agentsLine: 'Une nouvelle comparaison commence avec eux. Choisissez-en 2 ou 3.',
+      noAccount: '{agent} n’a pas de compte, une comparaison commence donc sans lui.',
+      checks: 'Vérifications',
+      preset: 'Préréglage de revue',
+      presetLine:
+        'Une nouvelle comparaison commence avec lui. Modifiez les préréglages dans Skill Manager.',
+      presetGone: 'Le préréglage choisi ici n’existe plus. Choisissez-en un autre.',
+      editPresets: 'Modifier dans Skill Manager',
+      needsPreset: 'Toujours utiliser un préréglage de revue',
+      needsPresetLine:
+        'Une comparaison ne démarre qu’avec un préréglage de revue, pour que chaque résultat montre ce que les vérifications ont trouvé.',
+      noPresets:
+        'Il n’y a pas encore de préréglage de revue. Créez-en d’abord un dans Skill Manager.',
+      usage: 'Utilisation',
+      maxAccounts: 'Comptes qu’elle peut utiliser',
+      maxAccountsLine:
+        'Chaque agent travaille avec son propre compte. Si passer sur un autre compte faisait dépasser ce nombre à la comparaison, l’agent attend que sa limite soit réinitialisée.',
+      accounts: 'Vos comptes en ce moment',
+      noAccounts: 'Aucun compte pour l’instant. Ajoutez-en dans Réglages › Comptes.'
+    },
+    comparing: { one: 'Comparaison de {count} agent', many: 'Comparaison de {count} agents' },
+    ready: {
+      one: '{count} résultat prêt à comparer',
+      many: '{count} résultats prêts à comparer'
+    },
+    noneReady: 'Aucun agent n’a terminé avec un résultat à utiliser',
+    unfinished: 'Votre décision est encore en cours d’application',
+    results: 'Comparer les résultats',
+    open: 'Ouvrir la comparaison',
+    menu: 'Actions de la comparaison {title}',
+    remove: 'Retirer de la liste',
+    state: {
+      starting: 'Démarrage',
+      running: 'Au travail',
+      waiting: 'Vous attend',
+      paused: 'En pause',
+      finished: 'Terminé',
+      stopped: 'Arrêté',
+      failed: 'Échec',
+      removed: 'Supprimé',
+      merged: 'Fusionné',
+      undone: 'Fusion annulée',
+      kept: 'Gardé',
+      discarded: 'Écarté'
+    },
+    page: {
+      intro:
+        'Les agents font le même travail, chacun dans son propre worktree. Lisez ce que chacun a fait, puis choisissez celui à garder.',
+      rejectAll: 'Tout rejeter',
+      workedFor: 'a travaillé {time}',
+      account: 'avec {account}',
+      report: 'Ce que {agent} dit avoir fait',
+      noReport: '{agent} n’a pas laissé de message final.',
+      notDone: '{agent} n’a pas encore terminé.',
+      whyFailed: 'Pourquoi il s’est arrêté',
+      notStarted: 'Moly n’a pas pu lancer cet agent',
+      openChat: 'Ouvrir le chat',
+      tryIt: 'Essayer',
+      use: 'Utiliser celui-ci',
+      stillWorking:
+        'Vous pourrez utiliser ce résultat quand {agent} y aura travaillé et se sera arrêté.',
+      deletedNote: 'Le worktree, sa branche et ses chats sont supprimés.',
+      kept: 'Fusionné dans votre dossier local.',
+      undoneNote: 'La fusion a été annulée. Le worktree et sa branche sont toujours là.',
+      goesOn: 'Continue comme un worktree ordinaire.',
+      undo: 'Annuler cette fusion'
+    },
+    result: {
+      suggested: 'Suggéré',
+      why: {
+        only: '{agent} est le seul dont le travail en commits a passé une vérification sans en échouer aucune. À vous de choisir.',
+        checks: '{agent} a passé le plus de vérifications. À vous de choisir.',
+        remarks:
+          '{agent} a passé autant de vérifications que les autres et laisse le moins de remarques. À vous de choisir.'
+      },
+      changed: 'Ce qui a changé',
+      open: 'Ce qui reste en suspens',
+      saidBy: 'selon {agent}',
+      openUnsaid: '{agent} n’a pas dit ce qui reste en suspens.',
+      files: { one: '{count} fichier modifié', many: '{count} fichiers modifiés' },
+      noFiles: 'Aucun commit ne modifie de fichier.',
+      moreFiles: {
+        one: 'Afficher {count} autre fichier',
+        many: 'Afficher {count} autres fichiers'
+      },
+      unlisted: { one: 'et {count} autre fichier', many: 'et {count} autres fichiers' },
+      binary: 'pas du texte',
+      uncommitted: {
+        one: '{count} fichier n’est pas encore enregistré dans git.',
+        many: '{count} fichiers ne sont pas encore enregistrés dans git.'
+      },
+      checks: 'Vérifications',
+      noReview: 'Aucune vérification du préréglage n’a été faite.',
+      review: 'Vérification',
+      step: {
+        passed: 'Réussie',
+        'self-check': 'A vérifié son propre travail',
+        skipped: 'Ignorée',
+        waiting: 'Pas encore faite'
+      },
+      stuck: 'Arrêtée avant la fin',
+      remarks: 'Remarques',
+      fixed: { one: '{count} corrigée', many: '{count} corrigées' },
+      left: { one: '{count} restante', many: '{count} restantes' },
+      tests: 'Tests',
+      testsPassed: { one: '{count} réussi', many: '{count} réussis' },
+      testsFailed: '{failed} sur {total} en échec',
+      testsAllPassed: 'Réussis',
+      testsBroken: 'En échec',
+      testsNext: 'Pas encore lancés',
+      runTests: 'Relancer les tests',
+      noTests: {
+        uncommitted: 'Aucun test lancé : tout le travail n’est pas dans des commits.',
+        noCommand: 'Aucun test lancé : le projet n’a pas de commande de test.',
+        dependencies: 'Aucun test lancé : les paquets du projet ne sont pas installés.',
+        timedOut: 'Les tests ne se sont pas terminés à temps.',
+        notStarted: 'Impossible de lancer les tests.',
+        unknown: 'Aucun test lancé.'
+      },
+      verdict: {
+        passed: { one: '{count} vérification réussie', many: '{count} vérifications réussies' },
+        failed: { one: '{count} vérification en échec', many: '{count} vérifications en échec' },
+        left: { one: '{count} remarque restante', many: '{count} remarques restantes' },
+        waiting: 'Vérifications pas terminées'
+      }
+    },
+    refused: {
+      title: 'Le travail de {agent} n’a pas été fusionné, et rien n’a été supprimé.',
+      clash:
+        'Votre dossier a changé aux mêmes endroits que le travail de {agent}, git ne peut donc pas les réunir. Choisissez un autre résultat, ou demandez à {agent} dans son chat de résoudre le conflit.',
+      inFolder: 'Votre dossier local contient déjà le travail de {agent}.',
+      retry: 'Réessayer'
+    },
+    banner: {
+      merging: 'Fusion du résultat de {agent}…',
+      discarding: 'Suppression des worktrees que vous n’avez pas gardés…',
+      finish: 'Terminer la suppression',
+      merged: 'Le résultat de {agent} est fusionné dans votre dossier local.',
+      mergedNote:
+        'Les autres worktrees, leurs branches et leurs chats sont supprimés. Le compte rendu de chaque agent est gardé ici.',
+      asking: 'Demande à {agent} de continuer avec sa branche…',
+      kept: 'Vous avez gardé le résultat de {agent}.',
+      undone: 'La fusion de {agent} a été annulée.',
+      undoneNote:
+        'Votre dossier local est revenu à son état d’avant. Le worktree de {agent} est toujours là ; les résultats supprimés ne reviennent pas.',
+      rejected: 'Vous avez rejeté tous les résultats. Rien n’a été fusionné.',
+      rejectedNote:
+        'Tous les worktrees, leurs branches et leurs chats sont supprimés. Le compte rendu de chaque agent est gardé ici.'
+    },
+    pick: {
+      title: 'Fusionner le résultat de {agent} ?',
+      merge: 'Moly fusionne la branche {branch} dans votre dossier local.',
+      deletes:
+        'Elle supprime ensuite le worktree, la branche et les chats de tous les autres agents ({agents}), fichiers sans commit compris. Ils ne reviennent pas, même si vous annulez la fusion.',
+      stops: 'Les agents encore au travail sont arrêtés.',
+      refused: 'Si la fusion est refusée, rien n’est supprimé.',
+      confirm: 'Fusionner le résultat de {agent}',
+      busy: 'Fusion…'
+    },
+    keep: {
+      title: 'Garder le résultat de {agent} ?',
+      manual:
+        'Moly garde la branche {branch}. Rien n’est poussé ni fusionné ; c’est à vous de le faire.',
+      pr: 'Moly garde la branche {branch} et demande à {agent} de la pousser et d’ouvrir une pull request.',
+      'pr-auto':
+        'Moly garde la branche {branch} et demande à {agent} de la pousser, d’ouvrir une pull request et de la fusionner une fois ses vérifications réussies.',
+      direct:
+        'Moly garde la branche {branch} et demande à {agent} de la fusionner dans la branche principale du projet et de pousser celle-ci.',
+      deletes:
+        'Moly supprime le worktree, la branche et les chats de tous les autres agents ({agents}), fichiers sans commit compris. Ils ne reviennent pas.',
+      confirm: 'Garder le résultat de {agent}',
+      busy: 'Un instant…'
+    },
+    reject: {
+      title: 'Rejeter tous les résultats ?',
+      body: 'Rien n’est fusionné. Moly supprime tous les worktrees, branches et chats de cette comparaison, fichiers sans commit compris. C’est irréversible.',
+      confirm: 'Tout rejeter',
+      busy: 'Suppression…'
+    },
+    undo: {
+      title: 'Annuler la fusion de {agent} ?',
+      body: 'Moly remet votre dossier local dans son état d’avant la fusion. Le worktree de {agent} reste. Les résultats que vous n’avez pas gardés ont été supprimés et ne reviennent pas.',
+      confirm: 'Annuler cette fusion',
+      busy: 'Annulation…'
+    }
+  },
   startGate: {
     queued: 'En file : {reason}',
     notStarted: 'Agent non démarré : {reason}',
@@ -1065,6 +1297,7 @@ export const orchestrator: Pick<Translation<'fr'>, KeysOf<'orchestrator'>> = {
         many: '{count} tâches en cours'
       },
       finished: 'Terminées : {count}',
+      opening: 'Ouverture…',
       ledBy: 'Dirigé par l’orchestrateur du projet {project}',
       checks: '{word} · {done}/{total}',
       sessions: 'Sessions de la tâche {task}',

@@ -15,7 +15,6 @@ async function stubOpenExternal(
 }
 
 test('device presets', async () => {
-  test.setTimeout(60000)
   const fixture = await openFixture()
   const { page, app } = fixture.launched
   const panel = page.getByRole('region', { name: 'Preview', exact: true })
@@ -51,7 +50,6 @@ test('device presets', async () => {
 })
 
 test('open in browser uses the current page and refuses about:blank', async () => {
-  test.setTimeout(60000)
   const fixture = await openFixture()
   const { page, app } = fixture.launched
   try {
@@ -79,7 +77,6 @@ test('open in browser uses the current page and refuses about:blank', async () =
 })
 
 test('a narrow panel folds the toolbar into a menu and widening brings it back', async () => {
-  test.setTimeout(60000)
   const fixture = await openFixture()
   const { page, app } = fixture.launched
   const panel = page.getByRole('region', { name: 'Preview', exact: true })
@@ -134,7 +131,6 @@ test('a narrow panel folds the toolbar into a menu and widening brings it back',
 
 for (const appearance of ['light', 'dark'] as const) {
   test(`preview menu overlays the captured page · ${appearance}`, async () => {
-    test.setTimeout(60000)
     const fixture = await openFixture()
     const { page, app } = fixture.launched
     const panel = page.getByRole('region', { name: 'Preview', exact: true })

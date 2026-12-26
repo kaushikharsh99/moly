@@ -4,7 +4,6 @@ import { expect, test } from '@playwright/test'
 import { openFixture } from './frontend-fixture'
 
 test('source: a pick after an agent edit and hot reload resolves to the current file', async () => {
-  test.setTimeout(120000)
   const fixture = await openFixture()
   try {
     const { page } = fixture.launched

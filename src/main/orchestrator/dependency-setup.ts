@@ -1,3 +1,4 @@
+import type { OrchestratorTask } from '../../shared/orchestrator/state'
 import type { TestRun } from './project-tests'
 
 // The first lockfile found wins. package-lock.json comes after the other JavaScript lockfiles: a
@@ -33,6 +34,12 @@ export function setupOf(files: readonly string[]): LockfileSetup | null {
 
 // Recorded as the lockfile hash of a task whose setup failed, so it is never taken for set up.
 export const SETUP_FAILED = 'failed'
+
+// A task still building whose setup did not stand: its builder never got the task, so it is set up
+// again and then given it, never told to carry on.
+export function isUnbriefed(task: Pick<OrchestratorTask, 'step' | 'setUpFrom'>): boolean {
+  return task.step === 'building' && task.setUpFrom === SETUP_FAILED
+}
 
 // Why a task's dependencies are installed again before its tests, or null when they stand. A task
 // with no recorded lockfile hash predates the record: it is checked by its folder alone. A link to

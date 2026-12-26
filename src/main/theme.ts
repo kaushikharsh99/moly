@@ -39,10 +39,11 @@ export class ThemeService {
 
   updateSettings(patch: SettingsPatch): AppState {
     const state = this.deps.store.update((draft) => {
-      const { switching, notifications, ...rest } = patch
+      const { switching, notifications, compare, ...rest } = patch
       Object.assign(draft.settings, rest)
       Object.assign(draft.settings.switching, switching)
       Object.assign(draft.settings.notifications, notifications)
+      Object.assign(draft.settings.compare, compare)
     })
     this.deps.native.themeSource = nativeSource(state.settings.appearance)
     this.emitIfChanged()

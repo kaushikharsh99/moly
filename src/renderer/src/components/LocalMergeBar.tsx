@@ -3,6 +3,7 @@ import { ChevronDown, X } from 'lucide-react'
 import { offersLocalMerge, queuePlace } from '../../../shared/local-merge'
 import type { AppState, LocalMergeBar as Bar, Session, Task } from '../../../shared/types'
 import type { GlyphState } from '../glyphs'
+import { refusedText } from '../local-merge-text'
 import { openOrchestratorTask, run, useMoly } from '../store'
 import { plural, t } from '../strings/t'
 import { Disclosure } from './Disclosure'
@@ -17,19 +18,6 @@ const GLYPH: Record<Exclude<Bar['kind'], 'none'>, GlyphState> = {
   'in-folder': 'done',
   refused: 'warning',
   clash: 'warning'
-}
-
-// Under Merge on its own the line says the merge waits instead of asking to try again.
-function refusedText(bar: Extract<Bar, { kind: 'refused' }>): string {
-  const line = bar.waits ? 'waits' : 'refused'
-  switch (bar.reason) {
-    case 'detached':
-      return t(`localMerge.bar.${line}.detached`, { target: bar.target })
-    case 'notOnTarget':
-      return t(`localMerge.bar.${line}.notOnTarget`, { current: bar.current, target: bar.target })
-    default:
-      return plural(`localMerge.bar.${line}.${bar.reason}`, bar.files.length)
-  }
 }
 
 // Under the chat of a finished session in a project without a remote: its work and the local

@@ -6,7 +6,7 @@ import { defaultState } from '../src/main/store'
 import type { OrchestratorState } from '../src/shared/orchestrator/state'
 import { t } from '../src/renderer/src/strings/t'
 import { fixtureGitEnv, runGit } from '../tests/fixtures/git'
-import { close, launch, openOrchestrator } from './launch'
+import { close, launch, openOrchestrator, TURN } from './launch'
 
 // The fake planner uses the goal as the task title; QUESTION_COMMIT asks "File the issue?"
 // and commits the answer so the task has a change awaiting Accept.
@@ -49,12 +49,14 @@ const engine = (page: Page): Promise<OrchestratorState> =>
 
 async function asked(page: Page): Promise<void> {
   await expect
-    .poll(async () =>
-      (await engine(page)).questions.map(({ text, options, suggested }) => [
-        text,
-        options,
-        suggested
-      ])
+    .poll(
+      async () =>
+        (await engine(page)).questions.map(({ text, options, suggested }) => [
+          text,
+          options,
+          suggested
+        ]),
+      TURN
     )
     .toEqual([['File the issue?', ['Yes, file it', 'No'], 'Yes, file it']])
 }
@@ -84,7 +86,7 @@ test('a question answered on the Board reaches its task, which carries on to rea
     await question.getByRole('button', { name: 'No', exact: true }).click()
     await expect(question).toHaveCount(0)
 
-    await expect.poll(async () => (await engine(page)).tasks[0].step).toBe('ready')
+    await expect.poll(async () => (await engine(page)).tasks[0].step, TURN).toBe('ready')
     expect((await engine(page)).questions[0].answer).toMatchObject({ text: 'No', by: 'author' })
 
     await openOrchestrator(page)
@@ -143,7 +145,7 @@ test('an unanswered question is decided after the set time; its task waits for A
       .toMatchObject({ text: 'Yes, file it', by: 'timeout' })
     await expect(card(page)).toHaveCount(0)
     await expect
-      .poll(async () => (await engine(page)).tasks[0])
+      .poll(async () => (await engine(page)).tasks[0], TURN)
       .toMatchObject({ step: 'ready', status: 'idle' })
 
     const transcript = page.getByRole('region', { name: t('chat.transcript') })
@@ -166,7 +168,7 @@ test('an unanswered question is decided after the set time; its task waits for A
       window.moly.changeOrchestratorSettings('project', { mergeOnItsOwn: true })
     )
     await expect
-      .poll(async () => (await engine(page)).tasks[0])
+      .poll(async () => (await engine(page)).tasks[0], TURN)
       .toMatchObject({ step: 'merged', merge: { by: 'autopilot' } })
   } finally {
     await close(launched)

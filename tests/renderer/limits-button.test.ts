@@ -9,8 +9,15 @@ import { resetTime } from '../../src/renderer/src/format'
 import { CLAUDE_USAGE_URL } from '../../src/renderer/src/limits'
 import { useMoly } from '../../src/renderer/src/store'
 import { t } from '../../src/renderer/src/strings/t'
-import type { AccountFreeze, AiAccount, AppState, LimitSnapshot } from '../../src/shared/types'
+import type {
+  AccountFreeze,
+  AiAccount,
+  AppState,
+  LimitSnapshot,
+  Session
+} from '../../src/shared/types'
 import { button, get, click, limitsRowOf, mockMoly, render } from '../fixtures/dom'
+import { projectOf, sessionOf, taskOf } from '../fixtures/session'
 
 const trigger = (container: ParentNode): HTMLButtonElement =>
   get(container, 'button[aria-haspopup="dialog"]')
@@ -53,8 +60,15 @@ function setup(
     rail = false,
     freeze,
     claudeIds = ['c1', 'c2'],
-    codexIds = ['x1']
-  }: { rail?: boolean; freeze?: AccountFreeze; claudeIds?: string[]; codexIds?: string[] } = {}
+    codexIds = ['x1'],
+    answering
+  }: {
+    rail?: boolean
+    freeze?: AccountFreeze
+    claudeIds?: string[]
+    codexIds?: string[]
+    answering?: Pick<Session, 'agent' | 'accountId'>
+  } = {}
 ): ReturnType<typeof render> & { state: AppState } {
   const state = defaultState()
   const space = state.spaces[0]
@@ -70,6 +84,11 @@ function setup(
   state.grokUsage = [
     { accountId: 'g1', endedAt: new Date().toISOString(), costUsdTicks: 5.7e9, tokens: 500_000 }
   ]
+  if (answering) {
+    state.projects = [projectOf('p', space.id)]
+    state.tasks = [taskOf('t', { projectId: 'p' })]
+    state.sessions = [sessionOf('s', { taskId: 't', status: 'running', ...answering })]
+  }
   useMoly.setState({ state, limits })
   return { state, ...render(createElement(LimitsButton, { state, space, rail })) }
 }
@@ -94,18 +113,42 @@ it('shows no agent mark while every account has room', () => {
   expect(trigger(container).getAttribute('aria-label')).toBe(trigger(container).title)
 })
 
-it('sums every agent up as the fullest account in use, and shows no share before any is known', () => {
-  const share = (container: ParentNode): string | undefined =>
-    trigger(container).querySelector('.num')?.textContent
-  const { container } = setup([
-    snapshot('c1', 20, 30),
-    snapshot('c2', 5, 5),
-    snapshot('x1', null, 60)
+const CLAUDE = { agent: 'claude', accountId: 'c1' } as const
+const CODEX = { agent: 'codex', accountId: 'x1' } as const
+const share = (container: ParentNode): string | undefined =>
+  trigger(container).querySelector('.num')?.textContent
+
+it('shows the answering agent’s share beside its logo, and only the mark of a low idle agent', () => {
+  const limits = [snapshot('c1', 14, 10), snapshot('x1', null, 96)]
+  expect(share(setup(limits).container)).toBeUndefined()
+  const { container } = setup(limits, { answering: CLAUDE })
+  expect(share(container)).toBe('14%')
+  expect(marks(container)).toEqual([
+    { logo: expect.stringContaining(claudeLogo), state: 'limits-mark room', pause: false },
+    { logo: expect.stringContaining(codexLogo), state: 'limits-mark low', pause: false }
   ])
-  expect(share(container)).toBe('60%')
-  expect(share(setup([]).container)).toBeUndefined()
-  const blocked = setup([snapshot('c1', 100, 30, RESET), snapshot('c2', 100, 30, RESET)])
+})
+
+it('shows one marked logo when the answering agent is itself low or blocked', () => {
+  const low = setup([snapshot('x1', null, 96)], { answering: CODEX })
+  expect(marks(low.container)).toEqual([
+    { logo: expect.stringContaining(codexLogo), state: 'limits-mark low', pause: false }
+  ])
+  const blocked = setup([snapshot('c1', 100, 30, RESET), snapshot('c2', 100, 30, RESET)], {
+    answering: CLAUDE
+  })
   expect(share(blocked.container)).toBe('100%')
+  expect(marks(blocked.container)).toEqual([
+    { logo: expect.stringContaining(claudeLogo), state: 'limits-mark blocked', pause: true }
+  ])
+})
+
+it('keeps the gauge and every mark on the collapsed rail while an agent answers', () => {
+  const { container } = setup([snapshot('x1', null, 96)], { rail: true, answering: CODEX })
+  expect(share(container)).toBeUndefined()
+  expect(marks(container)).toEqual([
+    { logo: expect.stringContaining(codexLogo), state: 'limits-mark low', pause: false }
+  ])
 })
 
 it('marks a low agent with a half badge and a blocked one with a pause badge, side by side', () => {

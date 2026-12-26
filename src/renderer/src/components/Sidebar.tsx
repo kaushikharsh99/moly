@@ -21,6 +21,7 @@ import {
   Archive,
   CalendarClock,
   ChevronRight,
+  Columns3,
   Copy,
   Eraser,
   Sparkles,
@@ -29,11 +30,19 @@ import {
   GitBranch,
   Globe,
   LayoutGrid,
+  ListX,
   Plus,
   Settings,
   Unlink,
   Trash2
 } from 'lucide-react'
+import {
+  comparisonOf,
+  held,
+  type Comparison,
+  type ComparisonMember,
+  type MemberWord
+} from '../../../shared/comparison'
 import { pastTaskSessions, continuedTo, removalUnfinished } from '../../../shared/sessions'
 import { pauseText } from '../limits'
 import { SpaceMark } from './SpaceMark'
@@ -60,6 +69,7 @@ import { sessionGlyph, sessionGlyphLabel } from '../glyphs'
 import {
   archiveSession,
   isBoardSelected,
+  openComparison,
   openNewTask,
   openNewProject,
   openOrchestrator,
@@ -80,6 +90,7 @@ import { AgentLogo } from './AgentLogo'
 import { OrchestratorIcon } from './OrchestratorIcon'
 import { SessionNameField } from './SessionNameField'
 import { StatusGlyph } from './StatusGlyph'
+import { WORD_GLYPH, wordOf } from '../comparison-view'
 import { dotReason } from '../skill-flow-look'
 import {
   builderWorks,
@@ -373,6 +384,7 @@ function ProjectTree({
     tree.viewedTaskId
   )
   const projectTasks = tree.state.tasks.filter((task) => task.projectId === project.id)
+  const comparisons = tree.state.comparisons.filter(({ projectId }) => projectId === project.id)
   const foreign = keepInView(
     foreignRows(Object.values(orchestrators), tree.state.tasks, works, project.id),
     tree.viewedTaskId
@@ -481,9 +493,15 @@ function ProjectTree({
             </div>
           </li>
         )}
+        {comparisons.map((comparison) => (
+          <ComparisonTree key={comparison.id} comparison={comparison} {...tree} />
+        ))}
         {sidebarItems(
           // The Orchestrator row stands for the worktree that holds its conversation.
-          projectTasks.filter((task) => !task.orchestratorHome && !claimed.has(task.id))
+          projectTasks.filter(
+            (task) =>
+              !task.orchestratorHome && !claimed.has(task.id) && !comparisonOf(tree.state, task.id)
+          )
         ).map((task) => (
           <TaskTree key={task.id} task={task} {...tree} />
         ))}
@@ -507,6 +525,7 @@ function OrchestratorRow({
   working: boolean
   talking: boolean
 }): React.JSX.Element {
+  const opening = useMoly((store) => store.openingOrchestrator === projectId)
   return (
     <li>
       <div className={`side-row group relative pl-6 ${talking ? 'is-selected' : ''}`}>
@@ -515,12 +534,18 @@ function OrchestratorRow({
           className={working ? 'lucide orchestrator-turning' : 'lucide'}
         />
         <span className="truncate">{t('orchestrator.title')}</span>
+        {opening && (
+          <span className="orchestrator-opening flex-none text-xs text-muted">
+            {t('orchestrator.row.opening')}
+          </span>
+        )}
         {rows.badge && <RowCount badge={rows.badge} />}
         <button
           type="button"
           className="row-open rounded-md"
           aria-label={t('orchestrator.title')}
           aria-current={talking ? 'page' : undefined}
+          aria-busy={opening}
           onClick={() => run(openOrchestrator(projectId))}
         />
       </div>
@@ -624,15 +649,97 @@ function LedTaskRow({ led, projectId }: { led: TaskRow; projectId: string }): Re
   )
 }
 
+// One row per agent under the comparison's own, which opens its page.
+function ComparisonTree({
+  comparison,
+  ...tree
+}: TreeProps & { comparison: Comparison }): React.JSX.Element {
+  const rowRef = useRef<HTMLDivElement>(null)
+  const selected = useMoly((store) => store.comparisonId === comparison.id && !store.settingsView)
+  const requests = useMoly((store) => store.requests)
+  const quickReplies = useMoly((store) => store.quickReplies)
+  const { id, title, members } = comparison
+  return (
+    <li>
+      <div ref={rowRef} className={`side-row group relative pl-6 ${selected ? 'is-selected' : ''}`}>
+        <Columns3 />
+        <span className="truncate group-hover:mr-7 group-focus-within:mr-7">{title}</span>
+        <span
+          className="num ml-auto flex-none text-[11px] text-muted group-hover:hidden group-focus-within:hidden"
+          title={plural('compare.comparing', members.length)}
+        >
+          {members.length}
+        </span>
+        <button
+          type="button"
+          className="row-open rounded-md"
+          aria-label={title}
+          aria-current={selected ? 'page' : undefined}
+          onClick={() => openComparison(id)}
+        />
+        <RowMenu
+          contextTarget={rowRef}
+          className="absolute right-2 z-[1]"
+          label={t('compare.menu', { title })}
+        >
+          <button
+            type="button"
+            role="menuitem"
+            className="menu-item"
+            onClick={() => openComparison(id)}
+          >
+            <Columns3 className="lucide size-3.5" />
+            {t('compare.open')}
+          </button>
+          {comparison.decision?.step === 'done' && (
+            <button
+              type="button"
+              role="menuitem"
+              className="menu-item"
+              onClick={() => run(window.moly.removeComparison(id))}
+            >
+              <ListX className="lucide size-3.5" />
+              {t('compare.remove')}
+            </button>
+          )}
+        </RowMenu>
+      </div>
+      <ul>
+        {members.map((member) => {
+          const task = tree.state.tasks.find(({ id }) => id === member.taskId)
+          const word = wordOf(tree.state, comparison, member, { requests, quickReplies })
+          return task ? (
+            <TaskTree key={member.agent} task={task} compared={{ member, word }} {...tree} />
+          ) : (
+            <li key={member.agent} className="side-row h-[26px] pl-10 text-muted">
+              <StatusGlyph state={WORD_GLYPH[word]} label={t(`compare.state.${word}`)} />
+              <AgentLogo agent={member.agent} decorative />
+              <span className={`truncate ${word === 'discarded' ? 'line-through' : ''}`}>
+                {agentName(member.agent)}
+              </span>
+              <span className="ml-auto text-[11px]">{t(`compare.state.${word}`)}</span>
+            </li>
+          )
+        })}
+      </ul>
+    </li>
+  )
+}
+
 function TaskTree({
   task,
   led,
+  compared,
   state,
   selectedSessionId,
   viewedTaskId,
   onRemove,
   onDelete
-}: TreeProps & { task: Task; led?: TaskRow }): React.JSX.Element {
+}: TreeProps & {
+  task: Task
+  led?: TaskRow
+  compared?: { member: ComparisonMember; word: MemberWord }
+}): React.JSX.Element {
   const drag = useContext(SidebarDragContext)
   const rowRef = useRef<HTMLDivElement>(null)
   const ports = useMoly((store) => store.devServers[task.id])
@@ -648,7 +755,9 @@ function TaskTree({
       ? t('schedules.pausedHint', { count: MAX_MISSES })
       : undefined
   const holdsSelected = task.id === viewedTaskId
-  const sessionsShown = !led || holdsSelected || chevronOpen
+  const nested = compared !== undefined || (led && !foreign)
+  const folds = led || compared
+  const sessionsShown = !folds || holdsSelected || chevronOpen
   const hasSessions = state.sessions.some(({ taskId }) => taskId === task.id)
   const liveSessions = sidebarItems(state.sessions).filter(
     (session) => session.taskId === task.id && isLiveSession(session, { includeRemoving: true })
@@ -661,11 +770,8 @@ function TaskTree({
           <ScheduleDialog state={state} taskId={task.id} onClose={() => setScheduling(false)} />,
           document.body
         )}
-      <div
-        ref={rowRef}
-        className={`side-row group relative ${led && !foreign ? 'h-[26px] pl-10' : 'pl-6'}`}
-      >
-        {led && !holdsSelected && hasSessions && (
+      <div ref={rowRef} className={`side-row group relative ${nested ? 'h-[26px] pl-10' : 'pl-6'}`}>
+        {folds && !holdsSelected && hasSessions && (
           <button
             type="button"
             className={`absolute ${foreign ? 'left-0' : 'left-4'} z-[1] flex size-6 items-center justify-center text-muted`}
@@ -682,11 +788,24 @@ function TaskTree({
             <StatusGlyph state={led.glyph} label={word} />
             {builder && <AgentLogo agent={builder.agent} />}
           </>
+        ) : compared ? (
+          <>
+            <StatusGlyph
+              state={WORD_GLYPH[compared.word]}
+              label={t(`compare.state.${compared.word}`)}
+            />
+            <AgentLogo agent={compared.member.agent} decorative />
+          </>
         ) : (
           <GitBranch />
         )}
-        <span className="truncate group-hover:mr-14 group-focus-within:mr-14">{task.title}</span>
-        {(word || !!ports?.length || schedule) && (
+        <span
+          className="truncate group-hover:mr-14 group-focus-within:mr-14"
+          title={compared && task.title}
+        >
+          {compared ? agentName(compared.member.agent) : task.title}
+        </span>
+        {(folds || !!ports?.length || schedule) && (
           <span className="ml-auto flex max-w-[45%] shrink-0 items-center gap-1 overflow-hidden text-[11px] text-muted group-hover:hidden group-focus-within:hidden">
             {ports?.map((port) => {
               const text = `:${port}`
@@ -706,6 +825,7 @@ function TaskTree({
             )}
             {schedule && <NextRunLabel schedule={schedule} pausedHint={pausedHint} />}
             {led && <span className="truncate">{stepText(led)}</span>}
+            {compared && <span className="truncate">{t(`compare.state.${compared.word}`)}</span>}
           </span>
         )}
         <button
@@ -757,7 +877,7 @@ function TaskTree({
         </RowMenu>
         <NewSessionMenu
           opensRight
-          canHandOver={!led && !task.orchestratorHome}
+          canHandOver={!led && !task.orchestratorHome && !held(state, task.id)}
           task={task}
           className="absolute right-2"
           buttonClassName="icon-btn sm opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
@@ -766,7 +886,7 @@ function TaskTree({
         </NewSessionMenu>
       </div>
       {sessionsShown && (
-        <ul className={led && !foreign ? 'pl-4' : undefined}>
+        <ul className={nested ? 'pl-4' : undefined}>
           {liveSessions.map((session) => (
             <SessionNode
               key={session.id}

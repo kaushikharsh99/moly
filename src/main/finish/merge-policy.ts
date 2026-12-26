@@ -10,6 +10,7 @@ import { JIRA_KEY } from '../../shared/jira'
 import { jiraSite } from '../jira/api'
 import { tEnglish } from '../../renderer/src/strings/t'
 import { byId } from '../../shared/by-id'
+import { held } from '../../shared/comparison'
 import { projectLocalMerge } from '../../shared/local-merge'
 import type { CheckerBrief } from '../work/fresh-checks'
 import { checkerRules, skillFlowRules } from '../work/rules'
@@ -18,6 +19,7 @@ import { orchestratorRules, plannerRules } from '../orchestrator/flow'
 
 export function effectiveMergePolicy(state: AppState, taskId: string): MergePolicy {
   const task = byId(state.tasks, taskId, 'task')
+  if (held(state, taskId)) return 'manual'
   const project = byId(state.projects, task.projectId, 'project')
   return project.overrides.mergePolicy ?? state.settings.mergePolicy
 }
@@ -75,6 +77,8 @@ export function taskPreamble(i: {
   hasRemote: boolean
   // Without a remote: whether Moly Lab brings the work into the local folder, or the human does.
   bringsIntoLocalFolder: boolean
+  // One of several agents on the same task: the human picks whose work is merged.
+  compared?: boolean
   defaultBranch: string
   branch: string
   ticket?: TicketRef | null
@@ -98,9 +102,11 @@ export function taskPreamble(i: {
   if (i.orchestrator) return wrapRules(orchestratorRules(i.language ?? 'English'))
   if (i.checker) return wrapRules(checkerRules(i.checker))
   const localGuard = i.bringsIntoLocalFolder ? 'localFolder' : 'noRemote'
+  const guard = i.compared ? 'compared' : i.hasRemote ? i.policy : localGuard
   const lines = [
     tEnglish('mergeGuards.worktree', { branch: i.branch }),
-    tEnglish(`mergeGuards.${i.hasRemote ? i.policy : localGuard}`, { branch: i.defaultBranch }),
+    tEnglish(`mergeGuards.${guard}`, { branch: i.defaultBranch }),
+    ...(i.compared ? [tEnglish('mergeGuards.comparedReport')] : []),
     linkedTicketRule(i.ticket),
     ...(i.skillFlow ? skillFlowRules(i.skillFlow, !i.checksOnly) : []),
     ...lessons

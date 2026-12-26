@@ -17,6 +17,7 @@ export function SettingsTitle({ state }: { state: AppState }): React.JSX.Element
     accounts: t(PAGE_TITLES.accounts),
     apps: t(PAGE_TITLES.apps),
     agents: t(PAGE_TITLES.agents),
+    compare: t(PAGE_TITLES.compare),
     mcp: t(PAGE_TITLES.mcp),
     notifications: t(PAGE_TITLES.notifications),
     shortcuts: t(PAGE_TITLES.shortcuts),

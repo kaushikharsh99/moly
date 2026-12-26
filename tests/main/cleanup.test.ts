@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -12,6 +12,7 @@ import { StateStore } from '../../src/main/store'
 import { projectGitEnv } from '../../src/main/git-env'
 import { ControlledAgent } from '../fixtures/controlled-agent'
 import { crlfGitEnv, fixtureGitEnv, runGit } from '../fixtures/git'
+import { comparisonFor, memberFor } from '../fixtures/comparison'
 import { sessionOf, taskOf } from '../fixtures/session'
 import { fakeCommand, STUB_BIN } from '../fixtures/fake-cli'
 import { pathOf } from '../fixtures/platform'
@@ -124,6 +125,15 @@ it('removes a merged clean worktree, matching ref and task with the space GitHub
   expect(await readFile(join(root, 'gh.log'), 'utf8')).toContain(
     `${worktree}\t${join(root, 'space-gh')}\tpr view topic --json state,headRefOid,url`
   )
+})
+it('keeps a merged worktree whose work is still being compared', async () => {
+  store.update((state) => {
+    state.comparisons = [
+      comparisonFor([memberFor('claude', { taskId: 'task' }), memberFor('codex', { taskId: null })])
+    ]
+  })
+  expect(await clean()).toEqual({ removed: false, reason: t('compare.held') })
+  await intact()
 })
 it("removes the branch's upstream settings along with the branch", async () => {
   await runGit(env, repo, 'config', 'branch.topic.remote', 'origin')
@@ -366,4 +376,19 @@ it("drops a branch's config section when git answers in CRLF", async () => {
   await runGit(env, repo, 'config', 'branch.topic.remote', 'origin')
   await dropBranchConfig(repo, 'topic', await crlfGitEnv(env, root))
   expect(await runGit(env, repo, 'config', '--list', '--name-only')).not.toContain('branch.topic.')
+})
+
+it('matches a worktree listed with forward slashes against its realpath', async () => {
+  const realWorktree = await realpath(worktree)
+  vi.spyOn(gitModule, 'listWorktrees').mockResolvedValueOnce([
+    { worktreePath: repo, branch: 'main', head, prunable: false },
+    {
+      worktreePath: `${realWorktree.replace(/\\/g, '/')}/`,
+      branch: 'topic',
+      head,
+      prunable: false
+    }
+  ])
+  expect(await clean()).toEqual({ removed: true })
+  expect(existsSync(worktree)).toBe(false)
 })

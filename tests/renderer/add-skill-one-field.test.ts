@@ -64,7 +64,30 @@ it.each([
   ['http://host/skills', null],
   ['git@host', null]
 ])('tells what %s is', (value, kind) => {
-  expect(detectSource(value)).toBe(kind)
+  expect(detectSource(value, 'mac')).toBe(kind)
+})
+
+it.each([
+  ['C:\\Users\\me\\skills', 'folder'],
+  ['C:\\Users\\me\\pack.zip', 'zip'],
+  ['c:/Users/me/pack.SKILL', 'zip'],
+  ['\\\\server\\share\\skills', 'folder'],
+  ['~\\skills', 'folder'],
+  ['~/pack.zip', 'zip'],
+  ['https://github.com/acme/skills', 'git'],
+  ['git@github.com:acme/skills.git', 'git'],
+  ['https://host/pack.zip', null],
+  ['skills\\alpha', null],
+  ['C:skills', null],
+  ['\\\\?\\C:\\skills', null],
+  ['', null]
+])('tells what %s is on Windows', (value, kind) => {
+  expect(detectSource(value, 'windows')).toBe(kind)
+})
+
+it('takes no Windows path on macOS', () => {
+  expect(detectSource('C:\\Users\\me\\skills', 'mac')).toBeNull()
+  expect(detectSource('~\\skills', 'mac')).toBeNull()
 })
 
 it('has one input with a Choose button and no source tabs', () => {
@@ -92,10 +115,30 @@ it('fills the field from Choose and keeps it when the pick is cancelled', async 
   pickSkillSource.mockResolvedValueOnce('/Users/me/pack.zip').mockResolvedValue(null)
   const dialog = open()
   await click(button(dialog, 'Choose…'))
+  expect(pickSkillSource).toHaveBeenCalledWith('any')
   expect(get(dialog, 'input').value).toBe('/Users/me/pack.zip')
   expect(inspectSkillSource).not.toHaveBeenCalled()
   await click(button(dialog, 'Choose…'))
   expect(get(dialog, 'input').value).toBe('/Users/me/pack.zip')
+})
+
+it.each([
+  ['Folder…', 'folder', 'C:\\Users\\me\\skills'],
+  ['Archive…', 'zip', 'C:\\Users\\me\\pack.zip']
+])('picks with %s on Windows and finds its skills', async (label, kind, location) => {
+  mockMoly({ platform: 'windows', inspectSkillSource, addSkills, pickSkillSource, droppedPath })
+  pickSkillSource.mockResolvedValueOnce(location)
+  const dialog = open()
+  await click(button(dialog, label))
+  expect(pickSkillSource).toHaveBeenCalledWith(kind)
+  await click(button(dialog, 'Find skills'))
+  expect(inspectSkillSource).toHaveBeenCalledWith({ kind, location })
+  await click(button(dialog, 'Add 1 skill'))
+  expect(addSkills).toHaveBeenCalledWith(
+    { kind, location },
+    ['gamma'],
+    ['base:claude', 'base:codex']
+  )
 })
 
 it('fills the field from a dropped folder or archive', async () => {

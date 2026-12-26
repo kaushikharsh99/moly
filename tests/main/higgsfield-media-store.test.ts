@@ -156,7 +156,7 @@ it('sweeps the media of sessions that no longer exist', async () => {
   await mkdir(join(root, 's1'), { recursive: true })
   await mkdir(join(root, 'old'), { recursive: true })
   await writeFile(join(root, 'old', mediaFileName(video)), bytes)
-  await store(serving()).sweep(sessions)
+  await store(serving()).sweep(sessions, (names) => names)
   expect(await readdir(root)).toEqual(['s1'])
 })
 

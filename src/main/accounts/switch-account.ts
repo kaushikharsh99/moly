@@ -17,6 +17,7 @@ import { handOn } from '../agents/hand-on'
 import { saveHandover } from '../agents/handover'
 import type { SessionManager } from '../agents/session-manager'
 import { byId } from '../../shared/by-id'
+import { overAccountLimit } from '../../shared/comparison-limit'
 import { unfrozenAccountId } from '../identity'
 import { textOf } from '../../shared/content'
 import type { StateStore } from '../store'
@@ -112,7 +113,8 @@ export function spaceSwitchPeers(
       peer.accountId === fromAccountId &&
       isLiveSession(peer) &&
       project?.spaceId === space.id &&
-      accountIdsFor(resolveIdentity(space, project), source.agent).includes(toAccountId)
+      accountIdsFor(resolveIdentity(space, project), source.agent).includes(toAccountId) &&
+      !overAccountLimit(state, peer.taskId, toAccountId)
     )
   })
 }

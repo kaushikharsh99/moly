@@ -316,6 +316,7 @@ export const errorsAndIntegrations: Pick<Translation<'es'>, KeysOf<'errors-and-i
       },
       reason: {
         openSession: 'una sesión abierta',
+        comparing: 'aún se está comparando',
         recent: 'menos de {days} días',
         noPrPolicy: 'sin política de pull requests',
         noGithub: 'GitHub no disponible',
@@ -690,6 +691,8 @@ export const errorsAndIntegrations: Pick<Translation<'es'>, KeysOf<'errors-and-i
       refused: '{task}: {reason}',
       sessionsFailed:
         'No se pudieron eliminar las sesiones de {task}, así que su worktree y su rama se conservan: {message}',
+      checkFailed:
+        'No se pudo comprobar si hay trabajo sin guardar en {task}, así que no se eliminó nada: {reason}',
       notWorktree:
         '{path} no es un worktree de {repo}, así que Moly no lo eliminó. Mueve o elimina tú la carpeta y vuelve a eliminar {task}.',
       worktreeFailed:
@@ -1021,6 +1024,7 @@ export const errorsAndIntegrations: Pick<Translation<'es'>, KeysOf<'errors-and-i
       project: 'Proyecto {id} desconocido',
       space: 'Espacio {id} desconocido',
       task: 'Worktree {id} desconocido',
+      comparison: 'Comparación {id} desconocida',
       session: 'Sesión {id} desconocida',
       prompt: 'Prompt {id} desconocido',
       account: 'Cuenta {id} desconocida',
@@ -1115,7 +1119,13 @@ export const errorsAndIntegrations: Pick<Translation<'es'>, KeysOf<'errors-and-i
     freezeElsewhere: 'Esta cuenta está congelada en otro espacio. Descongélala primero.',
     freezeInvalid: 'Elige un espacio y un periodo que aún no hayan pasado.',
     dataNewer: 'Esta Moly es más antigua que tus datos. Ciérrala y abre la instalada.',
-    stateRecovered: 'No se pudo leer el estado guardado y se movió a {path}. Moly empezó de cero.',
+    stateRestored:
+      'Moly no pudo leer su estado guardado y volvió a su copia de seguridad del {time}. Faltan los cambios posteriores.',
+    stateRecovered:
+      'Moly no pudo leer su estado guardado ni ninguna copia de seguridad, así que empezó de cero.',
+    stateDamagedFile: 'El archivo ilegible está en {path}.',
+    stateFilesKept:
+      'Se conservaron los archivos que Moly ya no puede asociar a una sesión o un espacio, y se desactivó la limpieza automática.',
     startupFailed: 'Moly no pudo iniciarse',
     quitStateNotSaved: 'Moly no pudo guardar el estado de sus sesiones al cerrarse',
     windowPlaceNotSaved: 'Moly no pudo guardar el tamaño y la posición de su ventana: {detail}'

@@ -174,6 +174,7 @@ beforeEach(async () => {
         throw new Error('not used')
       },
       taskBusy: () => false,
+      endedTurnsClosed: async () => {},
       notice: () => {},
       resumeQuitWork: async () => {
         throw new Error('not used')
@@ -194,6 +195,7 @@ beforeEach(async () => {
     runTests: async () => ({ passed: true, code: 0, output: '' }),
     runFullRun: runBatch,
     report: (message) => reported.push(message),
+    log: () => {},
     dropLimitWait: () => {},
     skillFlows: async () => [],
     checks: {

@@ -6,7 +6,7 @@ import { addProject } from '../../src/main/spaces'
 import { newOrchestrator, type OrchestratorTask } from '../../src/shared/orchestrator/state'
 import type { AppState } from '../../src/shared/types'
 import { Sidebar } from '../../src/renderer/src/components/Sidebar'
-import { useMoly } from '../../src/renderer/src/store'
+import { select, useMoly } from '../../src/renderer/src/store'
 import { t } from '../../src/renderer/src/strings/t'
 import {
   button,
@@ -201,3 +201,31 @@ it('keeps a waiting task the author is in out of the fold, with its sessions', (
   expect(text(container)).toContain('Queued one')
   expect(button(container, '7 queued · 2 put aside').getAttribute('aria-expanded')).toBe('false')
 })
+
+it.each(['answer', 'failure', 'selection'] as const)(
+  'says the orchestrator is opening until the %s',
+  async (end) => {
+    const opened = Promise.withResolvers<{ sessionId: string; created: boolean }>()
+    const answer = (): void => opened.resolve({ sessionId: 'check 1', created: false })
+    openOrchestrator.mockImplementationOnce(() => opened.promise)
+    const { state } = setup()
+    const { container } = render(createElement(Sidebar, { state }))
+    // The first project's row.
+    const row = container.querySelector<HTMLButtonElement>(
+      `button[aria-label="${t('orchestrator.title')}"]`
+    )
+    if (!row) throw new Error('Missing the orchestrator row')
+    await click(row)
+    expect(text(container)).toContain(t('orchestrator.row.opening'))
+    expect(row.getAttribute('aria-busy')).toBe('true')
+    await act(async () => {
+      if (end === 'answer') answer()
+      else if (end === 'failure') opened.reject(new Error('No chat'))
+      else select('elsewhere')
+    })
+    expect(text(container)).not.toContain(t('orchestrator.row.opening'))
+    expect(row.getAttribute('aria-busy')).toBe('false')
+    expect(useMoly.getState().appError).toBe(end === 'failure' ? 'No chat' : null)
+    await act(async () => answer())
+  }
+)

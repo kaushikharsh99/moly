@@ -134,6 +134,8 @@ vi.mock('../../src/main/store', async (original) => ({
     constructor() {
       h.order.push('store')
     }
+    recoveredFrom = null
+    restoredAt = null
     get = defaultState
     read = <T>(select: (state: AppState) => T): T => select(defaultState())
     update = h.update

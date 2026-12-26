@@ -1,5 +1,6 @@
+import { createHash } from 'node:crypto'
 import { readdir, realpath, rmdir, stat } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import type {
   AiAccount,
   AppState,
@@ -10,10 +11,12 @@ import type {
   Task,
   TaskLoss
 } from '../shared/types'
+import { dropBrokenComparisons } from '../shared/comparison'
 import { deletionProjects, deletionRefusal, deletionTasks } from '../shared/deletion'
 import { messageOf } from '../shared/errors'
 import { t } from '../renderer/src/strings/t'
 import type { SessionManager, TaskLock } from './agents/session-manager'
+import type { CompareTests } from './compare/tests'
 import { byId } from '../shared/by-id'
 import { linksIntoSet } from './config/own-set'
 import type { Platform } from '../shared/platform'
@@ -21,7 +24,7 @@ import { removeFolder } from './busy-file'
 import { recordExit } from './exit-log'
 import { removeSpacePartition } from './space-partitions'
 import { exists, fileFailed, hasCode, isHeld, unlessCode } from './errno'
-import { branchTip, git, gitBytes, gitFailureReason, listWorktrees } from './git'
+import { branchTip, git, gitBytes, gitFailureReason, listWorktrees, type Worktree } from './git'
 import { paths } from './paths'
 import type { StateStore } from './store'
 import type { ProjectSecrets } from './secrets/project-secrets'
@@ -31,8 +34,8 @@ import { removeWorktreeFolder } from './orchestrator/project-setup'
 import { unlinkShared } from './shared-link'
 
 interface DeletionDeps {
-  store: StateStore
-  sessions: SessionManager
+  store: Pick<StateStore, 'get' | 'update'>
+  sessions: Pick<SessionManager, 'lockTask'>
   gitEnv: (projectId: string) => Promise<NodeJS.ProcessEnv>
   platform: Platform
 }
@@ -54,31 +57,46 @@ async function repoFailureReason(repoPath: string, error: unknown): Promise<stri
     : gitFailureReason(error)
 }
 
+interface LostWork {
+  files: string[]
+  commits: string[]
+}
+
 async function taskLoss(
   repoPath: string,
   task: Task,
   deleted: ReadonlySet<string>,
   env: NodeJS.ProcessEnv
-): Promise<{ uncommitted: number; commits: number }> {
-  const worktree = await unlessCode('ENOENT', null, realpath(task.worktreePath))
-  const status =
-    worktree === null
-      ? ''
-      : await git(worktree, ['status', '--porcelain', '--untracked-files=all'], env)
+): Promise<LostWork> {
+  const path = await unlessCode('ENOENT', null, realpath(task.worktreePath))
+  const linked = await linkedWorktree(repoPath, task.worktreePath, env)
+  if (path !== null && !linked) throw notWorktree(repoPath, task)
   return {
-    uncommitted: splitLines(status).filter(Boolean).length,
-    commits: await onlyOnBranch(repoPath, task, deleted, env)
+    files: path === null ? [] : await unsavedFiles(path, env),
+    commits: await onlyInTask(repoPath, task, linked?.head ?? '', deleted, env)
   }
 }
 
+async function unsavedFiles(worktree: string, env: NodeJS.ProcessEnv): Promise<string[]> {
+  // A removal cut short can take .git first; git cannot check what is left, so every file counts.
+  if (!(await exists(join(worktree, '.git'))))
+    return (await readdir(worktree, { recursive: true, withFileTypes: true }))
+      .filter((entry) => !entry.isDirectory())
+      .map((entry) => join(entry.parentPath, entry.name))
+  return splitLines(
+    await git(worktree, ['status', '--porcelain', '--untracked-files=all'], env)
+  ).filter(Boolean)
+}
+
 // Commits another branch, tag or remote also holds survive, unless that branch goes in the same
-// deletion.
-async function onlyOnBranch(
+// deletion. The worktree's HEAD counts too: detached, it can hold commits no branch does.
+async function onlyInTask(
   repoPath: string,
   task: Task,
+  head: string,
   deleted: ReadonlySet<string>,
   env: NodeJS.ProcessEnv
-): Promise<number> {
+): Promise<string[]> {
   const ref = branchRef(task)
   const names = splitLines(
     await git(
@@ -87,46 +105,64 @@ async function onlyOnBranch(
       env
     )
   ).filter(Boolean)
-  if (!names.includes(ref)) return 0
-  const input = names
-    .filter((name) => name !== ref && !deleted.has(name))
-    .map((name) => `^${name}\n`)
-    .join('')
-  return Number(
-    (await gitBytes(repoPath, ['rev-list', '--count', ref, '--stdin'], env, input)).toString()
-  )
+  const tips = names.includes(ref) ? [ref] : []
+  if (!/^0*$/.test(head)) tips.push(head)
+  if (tips.length === 0) return []
+  const kept = names.filter((name) => name !== ref && !deleted.has(name))
+  const input = [...tips, ...kept.map((name) => `^${name}`)].map((line) => `${line}\n`).join('')
+  return splitLines(
+    (await gitBytes(repoPath, ['rev-list', '--stdin'], env, input)).toString()
+  ).filter(Boolean)
 }
+
+const inIdOrder = <T extends { id: string }>(items: T[]): T[] =>
+  items.toSorted((a, b) => (a.id < b.id ? -1 : 1))
 
 export async function deletionPreview(
   d: DeletionDeps,
   target: DeletionTarget
 ): Promise<DeletionPreview> {
   const state = d.store.get()
-  const tasks = deletionTasks(state, target)
+  // The sidebar can be reordered between two looks, which must not change the fingerprint.
+  const tasks = inIdOrder(deletionTasks(state, target))
   const projectIds = new Set([
     ...deletionProjects(state, target).map(({ id }) => id),
     ...tasks.map(({ projectId }) => projectId)
   ])
-  const projects = state.projects.filter(({ id }) => projectIds.has(id))
+  const projects = inIdOrder(state.projects.filter(({ id }) => projectIds.has(id)))
   const gone = await Promise.all(projects.map(({ repoPath }) => repoGone(repoPath)))
   const missingRepos = projects.filter((_, index) => gone[index]).map(({ id }) => id)
   const deleted = new Set(tasks.map(branchRef))
-  const losses = await Promise.all(
+  const checks = await Promise.all(
     tasks
       .filter(({ projectId }) => !missingRepos.includes(projectId))
-      .map(async (task): Promise<TaskLoss> => {
+      .map(async (task): Promise<{ loss: TaskLoss; lost: LostWork | null }> => {
         try {
           const { repoPath } = byId(state.projects, task.projectId, 'project')
+          const lost = await taskLoss(repoPath, task, deleted, await d.gitEnv(task.projectId))
           return {
-            taskId: task.id,
-            ...(await taskLoss(repoPath, task, deleted, await d.gitEnv(task.projectId)))
+            loss: { taskId: task.id, uncommitted: lost.files.length, commits: lost.commits.length },
+            lost
           }
         } catch (error) {
-          return { taskId: task.id, error: gitFailureReason(error) }
+          return { loss: { taskId: task.id, error: gitFailureReason(error) }, lost: null }
         }
       })
   )
-  return { losses, missingRepos }
+  return {
+    losses: checks.map(({ loss }) => loss),
+    missingRepos,
+    fingerprint: createHash('sha256')
+      .update(
+        JSON.stringify([
+          projects.map(({ id }) => id),
+          missingRepos,
+          tasks.map(({ id }) => id),
+          checks.map(({ lost }) => lost)
+        ])
+      )
+      .digest('hex')
+  }
 }
 
 const worktreeFailed = (task: Task, message: string, cause: unknown): Error =>
@@ -160,6 +196,29 @@ function lockAll(d: DeletionDeps, tasks: Task[]): Array<[Task, TaskLock]> {
 const removalMessage = (path: string, error: unknown, platform: Platform): string =>
   messageOf(isHeld(error, platform) ? fileFailed(path, error, platform) : error)
 
+// Git lists a missing worktree under its real path, so its nearest existing ancestor is resolved.
+async function canonical(path: string): Promise<string> {
+  const real = await unlessCode('ENOENT', null, realpath(path))
+  if (real !== null) return real
+  const parent = dirname(path)
+  return parent === path ? path : join(await canonical(parent), basename(path))
+}
+
+async function linkedWorktree(
+  repoPath: string,
+  path: string,
+  env: NodeJS.ProcessEnv
+): Promise<Worktree | undefined> {
+  const [, ...linked] = await listWorktrees(repoPath, env)
+  const linkedPaths = await Promise.all(linked.map(({ worktreePath }) => canonical(worktreePath)))
+  return linked[linkedPaths.indexOf(await canonical(path))]
+}
+
+const notWorktree = (repoPath: string, task: Task): Error =>
+  new Error(
+    t('errors.delete.notWorktree', { path: task.worktreePath, repo: repoPath, task: task.title })
+  )
+
 // Only a folder git lists as a linked worktree of the project is deleted; a missing one is pruned.
 async function removeWorktree(
   repoPath: string,
@@ -176,17 +235,7 @@ async function removeWorktree(
     await guard(git(repoPath, ['worktree', 'prune'], env))
     return
   }
-  const [, ...linked] = await guard(listWorktrees(repoPath, env))
-  const linkedPaths = await Promise.all(
-    linked.map(
-      async ({ worktreePath }) =>
-        (await unlessCode('ENOENT', null, realpath(worktreePath))) ?? worktreePath
-    )
-  )
-  if (!linkedPaths.includes(path))
-    throw new Error(
-      t('errors.delete.notWorktree', { path: task.worktreePath, repo: repoPath, task: task.title })
-    )
+  if (!(await guard(linkedWorktree(repoPath, path, env)))) throw notWorktree(repoPath, task)
   try {
     await removeWorktreeFolder(repoPath, path, ['--force', '--force'], env)
   } catch (gitError) {
@@ -277,6 +326,7 @@ function dropProjects(d: DeletionDeps, projects: Project[]): void {
   d.store.update((draft) => {
     assertNotGrown(draft, projects)
     draft.projects = draft.projects.filter(({ id }) => !ids.has(id))
+    dropBrokenComparisons(draft)
   })
 }
 
@@ -373,21 +423,42 @@ function assertTarget(state: AppState, target: DeletionTarget): void {
   if (refusal) throw new Error(refusal)
 }
 
+function assertChecked(state: AppState, { losses }: DeletionPreview): void {
+  const failed = losses.find((loss) => 'error' in loss)
+  if (!failed) return
+  const { title } = byId(state.tasks, failed.taskId, 'task')
+  throw new Error(t('errors.delete.checkFailed', { task: title, reason: failed.error }))
+}
+
 let deleting = false
 
 export async function deleteTarget(
-  d: DeletionDeps & { secrets: Pick<ProjectSecrets, 'forgetProjects'> },
-  target: DeletionTarget
-): Promise<void> {
+  d: DeletionDeps & {
+    secrets: Pick<ProjectSecrets, 'forgetProjects'>
+    tests: Pick<CompareTests, 'keepOutOf'>
+  },
+  target: DeletionTarget,
+  seenFingerprint: string
+): Promise<DeletionPreview | null> {
   const state = d.store.get()
   assertTarget(state, target)
   if (deleting) throw new Error(t('errors.delete.another'))
   deleting = true
   let locks: Array<[Task, TaskLock]> = []
   try {
-    locks = lockAll(d, deletionTasks(state, target))
-    for (const [task, lock] of locks) await deleteLocked(d, task, lock)
-    if (target.kind === 'task') return
+    const tasks = deletionTasks(state, target)
+    locks = lockAll(d, tasks)
+    const changed = await d.tests.keepOutOf(
+      tasks.map(({ id }) => id),
+      async () => {
+        const preview = await deletionPreview(d, target)
+        assertChecked(state, preview)
+        if (preview.fingerprint !== seenFingerprint) return preview
+        for (const [task, lock] of locks) await deleteLocked(d, task, lock)
+        return null
+      }
+    )
+    if (changed || target.kind === 'task') return changed
     const projects = deletionProjects(state, target)
     // Checked before any value is deleted, so a project that already gained a task keeps its secrets.
     assertNotGrown(d.store.get(), projects)
@@ -395,6 +466,7 @@ export async function deleteTarget(
       dropProjects(d, projects)
     )
     if (target.kind === 'space') await deleteSpace(d, target.id)
+    return null
   } finally {
     for (const [, lock] of locks) lock.unlock()
     deleting = false

@@ -14,6 +14,7 @@ import { ShortcutsSettings } from './ShortcutsSettings'
 import { AboutPage } from './settings/AboutPage'
 import { AccountsPage } from './settings/AccountsPage'
 import { AgentsPage } from './settings/AgentsPage'
+import { CompareSettingsPage } from './settings/CompareSettingsPage'
 import { GeneralPage } from './settings/GeneralPage'
 import { NotificationsPage } from './settings/NotificationsPage'
 import { SpacePage } from './settings/SpacePage'
@@ -31,6 +32,8 @@ export function SettingsPanel({ state }: { state: AppState }): React.JSX.Element
       return <AccountsPage state={state} />
     case 'agents':
       return <AgentsPage settings={settings} />
+    case 'compare':
+      return <CompareSettingsPage state={state} />
     case 'mcp':
       return (
         <Page title={t('mcp.title')}>

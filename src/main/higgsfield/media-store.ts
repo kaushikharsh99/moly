@@ -140,15 +140,20 @@ export class MediaStore {
   }
 
   // Media of sessions removed while Moly was not running.
-  async sweep(sessionIds: ReadonlySet<string>): Promise<void> {
-    let dirs: string[]
+  async sweep(
+    sessionIds: ReadonlySet<string>,
+    deletable: (dirs: string[]) => string[]
+  ): Promise<void> {
+    let dirs: string[] = []
     try {
       dirs = await readdir(this.deps.root)
     } catch (error) {
-      if (!hasCode(error, 'ENOENT')) console.error('Could not read kept media', error)
-      return
+      if (!hasCode(error, 'ENOENT')) {
+        console.error('Could not read kept media', error)
+        return
+      }
     }
-    await this.forget(new Set(dirs.filter((dir) => !sessionIds.has(dir))))
+    await this.forget(new Set(deletable(dirs.filter((dir) => !sessionIds.has(dir)))))
   }
 
   async serve(request: Request): Promise<Response> {

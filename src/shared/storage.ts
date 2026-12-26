@@ -48,6 +48,7 @@ export interface FreeItem {
 
 export const KEEP_REASONS = [
   'openSession',
+  'comparing',
   'recent',
   'noPrPolicy',
   'noGithub',

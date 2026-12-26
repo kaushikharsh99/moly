@@ -1,6 +1,6 @@
 import type { SessionConfigOption } from '@agentclientprotocol/sdk'
 import { Check, ChevronDown, Search } from 'lucide-react'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import type { AgentKind } from '../../../shared/types'
 import {
   concreteChoices,
@@ -8,6 +8,7 @@ import {
   pickerLabel,
   selectByCategory,
   selectById,
+  selectedName,
   type SelectOption
 } from '../../../shared/config-options'
 import { usePopover } from '../hooks'
@@ -36,6 +37,11 @@ export function ModelPicker({
   const effort = selectByCategory(options, 'thought_level')
   const fast = selectById(options, FAST_OPTION)
   const { name, effortName } = pickerLabel(model, effort, modelName, savedEffortName)
+  // Moly reads only Claude's `fast` option, so its absence says nothing about other agents' models.
+  // `||`: a default model's description can be empty.
+  const modelNameWithoutFast =
+    !fast && agent === 'claude' && model ? name || selectedName(model) : null
+  const reasonId = useId()
   const set = (option: SelectOption, value: string): void =>
     run(window.moly.setOption(sessionId, option.id, value), sessionId)
   const matches = model
@@ -119,7 +125,7 @@ export function ModelPicker({
               </ul>
             </>
           )}
-          {(effort || fast) && (
+          {(effort || fast || modelNameWithoutFast) && (
             <div className="border-t border-line px-3 pt-1 pb-0.5 first:border-t-0">
               {effort && (
                 <div className="flex min-h-9 flex-wrap items-center gap-x-2 gap-y-1 py-1 text-xs text-muted">
@@ -143,16 +149,25 @@ export function ModelPicker({
                   </div>
                 </div>
               )}
-              {fast && (
-                <div className="flex min-h-9 items-center justify-between gap-3 text-xs text-muted">
-                  {t('model.fast')}
+              {(fast || modelNameWithoutFast) && (
+                <div className="flex min-h-9 items-center justify-between gap-3 py-1 text-xs text-muted">
+                  <span className="min-w-0 break-words">
+                    {t('model.fast')}
+                    {modelNameWithoutFast && (
+                      <small id={reasonId} className="block text-[11px] leading-[15px]">
+                        {t('model.fastUnavailable', { model: modelNameWithoutFast })}
+                      </small>
+                    )}
+                  </span>
                   <button
                     type="button"
                     role="switch"
                     aria-label={t('model.fast')}
-                    aria-checked={fast.currentValue === 'on'}
+                    aria-describedby={modelNameWithoutFast ? reasonId : undefined}
+                    aria-checked={fast?.currentValue === 'on'}
                     className="toggle"
-                    onClick={() => set(fast, fast.currentValue === 'on' ? 'off' : 'on')}
+                    disabled={!fast}
+                    onClick={() => fast && set(fast, fast.currentValue === 'on' ? 'off' : 'on')}
                   />
                 </div>
               )}

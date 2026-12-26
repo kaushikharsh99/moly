@@ -92,7 +92,6 @@ async function hoverOutline(fixture: FixtureRun, selector: string): Promise<void
 }
 
 test('picker: select, multi-select, parent, exit, survive HMR and reload, clean up', async () => {
-  test.setTimeout(120000)
   const fixture = await openFixture()
   try {
     const { page } = fixture.launched

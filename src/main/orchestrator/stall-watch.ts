@@ -12,6 +12,7 @@ import {
 import type { AppState } from '../../shared/types'
 import { listNames, plural, tEnglish, t } from '../../renderer/src/strings/t'
 import type { Orchestrators } from './orchestrators'
+import type { InTurn } from './turn-queue'
 import { findTask } from './views'
 
 const STALL_WATCH_EVERY_MS = 20 * 60_000
@@ -25,7 +26,7 @@ export interface StallWatchDeps {
   // Tasks whose tests run, or which a turn end moves a step forward, now.
   busy: () => ReadonlySet<string>
   // The orchestrator's turn, so a stall is never acted on while a reconcile or a start moves the task.
-  inTurn: <T>(work: () => Promise<T>) => Promise<T>
+  inTurn: InTurn
   follow: (projectId: string, taskId: string, remedy: Remedy) => Promise<void>
   carryOn: (projectId: string, task: OrchestratorTask, text: string) => Promise<void>
   slotFreed: (projectId: string) => Promise<void>
@@ -91,7 +92,9 @@ export class StallWatch {
       if (!this.timer) return
       if (!settings.watchStalls) continue
       try {
-        const freed = await this.d.inTurn(() => this.checkProject(projectId, now))
+        const freed = await this.d.inTurn('stall-watch', projectId, () =>
+          this.checkProject(projectId, now)
+        )
         if (freed && this.timer) await this.d.slotFreed(projectId)
       } catch (error) {
         this.d.report(messageOf(error))

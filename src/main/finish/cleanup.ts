@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import { realpath } from 'node:fs/promises'
 import { z } from 'zod'
 import type { Task } from '../../shared/types'
+import { held } from '../../shared/comparison'
 import { messageOf } from '../../shared/errors'
 import { taskSessions } from '../../shared/sessions'
 import { t } from '../../renderer/src/strings/t'
@@ -10,6 +11,7 @@ import type { SessionManager, TaskLock } from '../agents/session-manager'
 import { byId } from '../../shared/by-id'
 import { unlessCode } from '../errno'
 import { branchTip, git, gitFailureReason, listWorktrees, stderrOf } from '../git'
+import { isSamePath } from '../path-check'
 import { effectiveMergePolicy } from './merge-policy'
 import type { StateStore } from '../store'
 import { splitLines } from '../../shared/lines'
@@ -68,6 +70,7 @@ export async function cleanupTask(
       await d.sessions.removeTask(taskId)
       return { removed: true }
     }
+    if (held(d.store.get(), taskId)) return { removed: false, reason: t('compare.held') }
     const policy = effectiveMergePolicy(d.store.get(), taskId)
     if (policy !== 'pr' && policy !== 'pr-auto')
       return { removed: false, reason: t('cleanup.needsPrPolicy') }
@@ -121,7 +124,7 @@ async function cleanLocked(
     await git(project.repoPath, ['worktree', 'prune'], env)
   } else {
     if (!tip) return { removed: false, reason: t('cleanup.branchMissing', { branch: task.branch }) }
-    if (!worktrees.some((w) => w.worktreePath === path && w.branch === task.branch))
+    if (!worktrees.some((w) => isSamePath(w.worktreePath, path) && w.branch === task.branch))
       return { removed: false, reason: t('cleanup.worktreeChanged', { branch: task.branch }) }
     if (tip !== pr.headRefOid)
       return { removed: false, reason: t('cleanup.branchAhead', { branch: task.branch }) }

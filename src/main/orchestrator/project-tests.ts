@@ -103,10 +103,11 @@ export function runProjectTests(
       child.off('error', onError).off('close', onClose)
       child.stdout.off('data', onStdout).destroy()
       child.stderr.off('data', onStderr).destroy()
-      finish()
+      // The caller may remove the folder or start another run in it next.
       void deps
         .stop(child)
         .catch((error: unknown) => console.error("Stopping the project's tests failed", error))
+        .then(finish)
     }
     const onError = (error: Error): void => settle(() => reject(error))
     const onClose = (code: number | null): void => {

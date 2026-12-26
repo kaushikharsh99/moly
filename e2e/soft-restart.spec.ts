@@ -11,7 +11,8 @@ import {
   launchApp,
   quitCopy,
   waitForAgentStart,
-  watchReplies
+  watchReplies,
+  TURN
 } from './launch'
 
 test('soft restart closes an unfinished progress render without an error dialog', async () => {
@@ -79,7 +80,6 @@ test('soft restart closes an unfinished progress render without an error dialog'
 })
 
 test('soft quit stops the work without relaunching, and the next launch offers it until Resume all', async () => {
-  test.setTimeout(90_000)
   const launched = await launch()
   const { app, page, dir } = launched
   let relaunched: ElectronApplication | undefined
@@ -130,7 +130,7 @@ test('soft quit stops the work without relaunching, and the next launch offers i
               BrowserWindow.getAllWindows().some((window) => window.getTitle() === title),
             title
           ),
-        { timeout: 30_000 }
+        TURN
       )
       .toBe(true)
     await app.evaluate(({ BrowserWindow }, title) => {
@@ -147,7 +147,7 @@ test('soft quit stops the work without relaunching, and the next launch offers i
             }
           ).quitTest
       )
-    await expect.poll(async () => (await outcome()).quits, { timeout: 30_000 }).toBe(1)
+    await expect.poll(async () => (await outcome()).quits, TURN).toBe(1)
     expect(await outcome()).toEqual({
       relaunches: 0,
       quits: 1,
@@ -164,7 +164,7 @@ test('soft quit stops the work without relaunching, and the next launch offers i
     })
     const reopened = await relaunched.firstWindow()
     const offer = reopened.getByRole('status').filter({ hasText: plural('quitOffer.stopped', 1) })
-    await expect(offer).toBeVisible({ timeout: 30_000 })
+    await expect(offer).toBeVisible(TURN)
     const held = await reopened.evaluate(async (id) => {
       const state = await window.moly.getState()
       return {
@@ -198,7 +198,7 @@ test('soft quit stops the work without relaunching, and the next launch offers i
               status: session?.status
             }
           }, sessionId),
-        { timeout: 30_000 }
+        TURN
       )
       .toEqual({ waiting: undefined, prompts: 0, status: 'idle' })
   } finally {

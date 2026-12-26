@@ -583,6 +583,16 @@
   .orchestrator-turning {
     animation: spin 2.4s linear infinite;
   }
+  /* The delay keeps the word from flashing when the chat opens at once. */
+  .orchestrator-opening {
+    animation: fadein 200ms var(--ease) 150ms both;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    /* No fade, but the delay stays; it has to outrank the global animation: none. */
+    .orchestrator-opening {
+      animation: fadein 0s 150ms both !important;
+    }
+  }
   .side-row > .space-glyph {
     width: 16px;
     height: 16px;

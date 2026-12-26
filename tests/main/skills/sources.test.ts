@@ -28,7 +28,7 @@ import { readLibraryIndex } from '../../../src/main/skills/library-index'
 import * as zipSource from '../../../src/main/skills/sources/zip'
 import * as libraryIndex from '../../../src/main/skills/library-index'
 import { tempRoot, skillMarkdown, writeSkill } from '../../fixtures/skills'
-import { onMac } from '../../fixtures/platform'
+import { onMac, onWindows } from '../../fixtures/platform'
 
 vi.mock('node:fs/promises', async (importOriginal) => ({
   ...(await importOriginal<typeof import('node:fs/promises')>())
@@ -41,7 +41,12 @@ afterEach(() => {
 async function skill(path: string, name: string): Promise<void> {
   await writeSkill(path, name, `Use ${name}`, '')
 }
-function zip(entries: { name: string; text?: string; mode?: number; size?: number }[]): Buffer {
+const MADE_ON_UNIX = 0x0314
+const MADE_ON_WINDOWS = 0x0014
+function zip(
+  entries: { name: string; text?: string; mode?: number; size?: number }[],
+  madeBy = MADE_ON_UNIX
+): Buffer {
   const locals: Buffer[] = [],
     central: Buffer[] = []
   let offset = 0
@@ -58,7 +63,7 @@ function zip(entries: { name: string; text?: string; mode?: number; size?: numbe
     local.writeUInt16LE(name.length, 26)
     const header = Buffer.alloc(46)
     header.writeUInt32LE(0x02014b50)
-    header.writeUInt16LE(0x0314, 4)
+    header.writeUInt16LE(madeBy, 4)
     header.writeUInt16LE(8, 10)
     header.writeUInt32LE(crc32(data), 16)
     header.writeUInt32LE(compressed.length, 20)
@@ -223,6 +228,50 @@ it.each([
   await mkdir(dest)
   await expect(extractSkillZip(file, dest)).rejects.toThrow()
 })
+it('imports nested files from an archive Windows PowerShell wrote with backslashes', async () => {
+  const path = root(),
+    file = join(path, 'pack.zip'),
+    library = join(path, 'lib')
+  const entries = [
+    { name: 'pack\\alpha\\SKILL.md', text: skillMarkdown('alpha', 'Review'), mode: 0 },
+    { name: 'pack\\alpha\\scripts\\run.sh', text: 'echo hi', mode: 0 },
+    { name: 'pack\\alpha\\empty\\', mode: 0 }
+  ]
+  await writeFile(file, zip(entries, MADE_ON_WINDOWS))
+  expect(await addSkills(library, { kind: 'zip', location: file }, ['alpha'], [], {})).toEqual({
+    skipped: []
+  })
+  expect((await readdir(join(library, 'alpha'))).sort()).toEqual(['SKILL.md', 'empty', 'scripts'])
+  expect(await readFile(join(library, 'alpha/scripts/run.sh'), 'utf8')).toBe('echo hi')
+})
+it.each([
+  { name: '..\\escape', madeBy: MADE_ON_WINDOWS },
+  { name: 'a\\..\\..\\escape', madeBy: MADE_ON_WINDOWS },
+  { name: '\\absolute', madeBy: MADE_ON_WINDOWS },
+  { name: '\\\\server\\share\\file', madeBy: MADE_ON_WINDOWS },
+  { name: 'C:\\escape', madeBy: MADE_ON_WINDOWS },
+  { name: 'a\\b', madeBy: MADE_ON_UNIX }
+])('refuses the backslashes in archive entry $name', async ({ name, madeBy }) => {
+  const path = root(),
+    file = join(path, 'bad.zip'),
+    dest = join(path, 'extracted')
+  await writeFile(file, zip([{ name, mode: 0 }], madeBy))
+  await mkdir(dest)
+  await expect(extractSkillZip(file, dest)).rejects.toThrow('unsafe path')
+  expect(await readdir(dest)).toEqual([])
+})
+it.runIf(onWindows).each(['a:b.txt', 'a.txt.', 'a.txt ', 'nul:/a'])(
+  'refuses archive entry "%s", which Windows would store under another name',
+  async (name) => {
+    const path = root(),
+      file = join(path, 'bad.zip'),
+      dest = join(path, 'extracted')
+    await writeFile(file, zip([{ name }]))
+    await mkdir(dest)
+    await expect(extractSkillZip(file, dest)).rejects.toThrow('unsafe path')
+    expect(await readdir(dest)).toEqual([])
+  }
+)
 it('reports missing and empty sources with the source path', async () => {
   const path = root()
   await expect(
@@ -312,7 +361,7 @@ it('checks the selection before rejecting selected existing names', () => {
 it('records each imported source relative to its discovery root', () => {
   expect(
     importedSource({ kind: 'folder', path: '/original' }, '/temporary', '/temporary/nested/skill')
-  ).toEqual({ kind: 'folder', path: '/original/nested/skill' })
+  ).toEqual({ kind: 'folder', path: join('/original/nested/skill') })
   const git: SkillSource = {
     kind: 'git',
     url: 'https://host/repo',
@@ -487,7 +536,7 @@ it('names the whole tree remainder when no remote ref matches and does not clone
   await expect(readdir(temporary)).rejects.toMatchObject({ code: 'ENOENT' })
 })
 
-it('allows colons within archive entry names', async () => {
+it.runIf(onMac)('allows colons within archive entry names', async () => {
   const path = root()
   const file = join(path, 'source.zip')
   await writeFile(
@@ -516,7 +565,7 @@ it.each([
   ]) {
     const result = await work().catch((error: unknown) => error)
     expect(result).toBeInstanceOf(Error)
-    expect(String(result)).toContain(`${file}/nested/skill.md`)
+    expect(String(result)).toContain(join(file, 'nested/skill.md'))
     expect(String(result)).not.toContain('moly-skill-zip-')
   }
 })

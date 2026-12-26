@@ -10,13 +10,15 @@ import { t, tEnglish } from '../../renderer/src/strings/t'
 import { dropBranchConfig } from '../finish/cleanup'
 import { defaultBranchOf } from '../finish/merge-policy'
 import { messageOf } from '../../shared/errors'
-import { branchTip, exitedWith, git, gitFailureReason, gitOutputOf } from '../git'
+import { branchTip, exitedWith, findRepoRoot, git, gitFailureReason, gitOutputOf } from '../git'
 import { porcelainPaths } from '../../shared/git-paths'
 import type { AcceptFacts } from './flow'
 import { splitLines } from '../../shared/lines'
 import { dayOf } from '../../shared/day'
 import { removeFolder } from '../busy-file'
-import { hasCode } from '../errno'
+import { atPath, hasCode } from '../errno'
+import { isSamePath, realPathOf } from '../path-check'
+import { paths } from '../paths'
 import { removeWorktreeFolder } from './project-setup'
 import type { TaskLock } from '../agents/session-manager'
 
@@ -163,10 +165,10 @@ async function intoFolder(
   report: (message: string) => void,
   setAsideOn?: Date
 ): Promise<FolderMerge> {
-  const inTheWay = await untrackedInTheWay(repoPath, revision, env)
-  const differing = await differingFiles(repoPath, inTheWay, env)
+  const { exact, blockers } = await untrackedInTheWay(repoPath, revision, env)
+  const differing = [...blockers, ...(await differingFiles(repoPath, exact, env))]
   if (differing.length > 0 && !setAsideOn) return { kind: 'in-the-way', differing }
-  const equal = inTheWay.filter(({ onDisk }) => !differing.includes(onDisk))
+  const equal = exact.filter(({ onDisk }) => !differing.includes(onDisk))
   const kept =
     setAsideOn && differing.length > 0
       ? { folder: await makeSiblingFolder(repoPath, setAsideOn), paths: differing }
@@ -310,34 +312,40 @@ interface InTheWay {
   onDisk: string
 }
 
-// The untracked, not ignored files where merging commit into HEAD would write a file of its own.
+function* parentPaths(path: string): Generator<string> {
+  for (let at = path.indexOf('/'); at !== -1; at = path.indexOf('/', at + 1))
+    yield path.slice(0, at)
+}
+
+// Git may overwrite an ignored file without warning, so include it in the comparison.
 async function untrackedInTheWay(
   repoPath: string,
   commit: string,
   env: NodeJS.ProcessEnv
-): Promise<InTheWay[]> {
+): Promise<{ exact: InTheWay[]; blockers: string[] }> {
+  const exact: InTheWay[] = []
+  const blockers: string[] = []
   const added = await filesMergeAdds(repoPath, commit, env)
-  if (added.length === 0) return []
+  if (added.length === 0) return { exact, blockers }
   const icase = await ignoresCase(repoPath, env)
   const key = (path: string): string => (icase ? path.toLowerCase() : path)
   const magic = icase ? ':(literal,icase)' : ':(literal)'
-  const listed = await git(
-    repoPath,
-    [
-      'ls-files',
-      '-z',
-      '--others',
-      '--exclude-standard',
-      '--',
-      ...added.map(({ path }) => magic + path)
-    ],
-    env
-  )
+  // A pathspec for a/b misses a file at a. Limit the search to the affected top-level names.
+  const roots = new Set(added.map(({ path }) => magic + path.split('/')[0]))
+  const listed = await git(repoPath, ['ls-files', '-z', '--others', '--', ...roots], env)
   const byKey = new Map(added.map((file) => [key(file.path), file]))
-  return listed.split('\0').flatMap((onDisk) => {
-    const file = onDisk ? byKey.get(key(onDisk)) : undefined
-    return file ? [{ file, onDisk }] : []
-  })
+  const directories = new Set<string>()
+  for (const file of added)
+    for (const parent of parentPaths(file.path)) directories.add(key(parent))
+  for (const onDisk of listed.split('\0')) {
+    if (!onDisk) continue
+    const path = key(onDisk)
+    const file = byKey.get(path)
+    if (file) exact.push({ file, onDisk })
+    else if (directories.has(path) || [...parentPaths(path)].some((parent) => byKey.has(parent)))
+      blockers.push(onDisk)
+  }
+  return { exact, blockers }
 }
 
 // The files in the tree git would write for the merge that HEAD does not have.
@@ -979,12 +987,32 @@ export async function discardWorktreeAndBranch(
   task: Pick<Task, 'branch' | 'worktreePath'>,
   env: NodeJS.ProcessEnv
 ): Promise<void> {
-  if (existsSync(task.worktreePath))
-    await removeWorktreeFolder(repoPath, task.worktreePath, ['--force'], env)
+  if (existsSync(task.worktreePath)) await discardFolder(repoPath, task.worktreePath, env)
   await git(repoPath, ['worktree', 'prune'], env)
   const tip = await branchTip(repoPath, task.branch, env)
   if (tip) await git(repoPath, ['update-ref', '-d', `refs/heads/${task.branch}`, tip], env)
   await dropBranchConfig(repoPath, task.branch, env)
+}
+
+// Git forgets a worktree even when it could not delete the whole folder, and refuses what is left on
+// every later try. That goes without git, but only where Moly makes worktrees
+// (<root>/<space>/<project>/<name>) and no repository is checked out, so a wrong path never takes
+// another folder with it.
+async function discardFolder(
+  repoPath: string,
+  worktreePath: string,
+  env: NodeJS.ProcessEnv
+): Promise<void> {
+  try {
+    await removeWorktreeFolder(repoPath, worktreePath, ['--force'], env)
+  } catch (error) {
+    const path = await realPathOf(worktreePath)
+    const root = await realPathOf(paths.worktreeRoot())
+    if (path === null || root === null || !isSamePath(resolve(path, '../../..'), root)) throw error
+    const checkout = await findRepoRoot(path, env)
+    if (checkout !== null && isSamePath(checkout, path)) throw error
+    await atPath(path, removeFolder(path))
+  }
 }
 
 // A finished task loses its worktree, branch and sessions; a failure is said in failed's words.

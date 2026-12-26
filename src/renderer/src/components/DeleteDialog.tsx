@@ -58,11 +58,7 @@ function lossLines(task: Task, losses: TaskLoss[] | null): Array<[string, React.
   const lines: Array<[string, React.ReactNode]> = []
   if (loss.uncommitted > 0)
     lines.push(['uncommitted', t('delete.uncommitted', { count: loss.uncommitted })])
-  if (loss.commits > 0)
-    lines.push([
-      'commits',
-      withMono(t('delete.commits', { branch: '\0', count: loss.commits }), task.branch)
-    ])
+  if (loss.commits > 0) lines.push(['commits', t('delete.commits', { count: loss.commits })])
   return lines.length > 0 ? lines : [['none', t('delete.nothingLost')]]
 }
 
@@ -195,6 +191,21 @@ export function DeleteDialog({
   const [previewError, setPreviewError] = useState<string | null>(null)
   const state = useMoly((store) => store.state)
   const [name] = useState(() => (state ? targetName(state, target) : ''))
+  const [failures, setFailures] = useState(0)
+  const tasks = state ? deletionTasks(state, target) : []
+  const running = (state?.sessions ?? []).filter(
+    ({ taskId, status }) => status === 'running' && tasks.some(({ id }) => id === taskId)
+  )
+  const working = tasks.filter(({ id }) => running.some(({ taskId }) => taskId === id))
+  // A turn that starts or ends changes what would be lost.
+  const runningIds = running.map(({ id }) => id).join(' ')
+  const [previewedIds, setPreviewedIds] = useState(runningIds)
+  if (previewedIds !== runningIds) {
+    setPreviewedIds(runningIds)
+    setPreview(null)
+    setPreviewError(null)
+    setError(null)
+  }
   useEffect(() => {
     mounted.current = true
     ref.current?.showModal()
@@ -216,32 +227,33 @@ export function DeleteDialog({
     return () => {
       current = false
     }
-  }, [target])
+  }, [target, runningIds, failures])
   if (!state) return null
-  const tasks = deletionTasks(state, target)
-  const working = tasks.filter((task) =>
-    state.sessions.some(({ taskId, status }) => taskId === task.id && status === 'running')
-  )
   const refusals = [
     deletionRefusal(state, target),
     ...working.map((task) => t('delete.busy', { task: task.title }))
   ].filter((line): line is string => line !== null)
   const title = t(TITLES[target.kind])
+  // A dialog left while its deletion ran would take the message with it.
+  const report = (message: string): void => {
+    if (mounted.current) setError(message)
+    else useMoly.setState({ appError: t('delete.failedNotice', { name, message }) })
+  }
   const remove = async (): Promise<void> => {
-    if (pending.current) return
+    if (pending.current || preview === null) return
     pending.current = true
     setBusy(true)
     setError(null)
     try {
-      await deleteTarget(target)
-      onClose()
+      const changed = await deleteTarget(target, preview.fingerprint)
+      if (changed) {
+        setPreview(changed)
+        report(t('delete.changed'))
+      } else onClose()
     } catch (failure) {
-      // A dialog left while its deletion ran would take the failure with it.
-      if (mounted.current) setError(failureText(failure))
-      else
-        useMoly.setState({
-          appError: t('delete.failedNotice', { name, message: failureText(failure) })
-        })
+      setPreview(null)
+      setFailures((count) => count + 1)
+      report(failureText(failure))
     } finally {
       pending.current = false
       setBusy(false)
@@ -276,12 +288,12 @@ export function DeleteDialog({
         ))}
         {previewError === null && <p>{t('delete.undo')}</p>}
       </div>
-      {(error ?? previewError) && (
+      {(previewError ?? error) && (
         <p
           role="alert"
           className="border-t border-line px-4 py-3 text-st-error [overflow-wrap:anywhere]"
         >
-          {error ?? previewError}
+          {previewError ?? error}
         </p>
       )}
       <footer className="flex justify-end gap-2 px-4 pt-1 pb-4">

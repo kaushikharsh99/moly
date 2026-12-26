@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { byId } from '../../shared/by-id'
+import { followPickedMerge, held } from '../../shared/comparison'
 import {
   clashFixer,
   clashNextFor,
@@ -28,6 +29,7 @@ import { folderRefusal } from '../../shared/orchestrator/merging'
 import type {
   AppState,
   LocalMergeBar,
+  LocalMergePolicy,
   LocalMergeRecord,
   LocalMergeRefusal,
   Session,
@@ -103,22 +105,22 @@ async function readOffered(d: LocalMergeDeps, session: Session): Promise<Offered
   const task = byId(state.tasks, session.taskId, 'task')
   if (!offersLocalMerge(state, session) || !existsSync(task.worktreePath)) return null
   const local = await localTask(d, task)
-  if (!local) return null
-  const facts = await readAcceptFacts(local.repoPath, task, local.target, local.env)
+  return local && withFacts(local)
+}
+
+async function withFacts(local: LocalTask): Promise<Offered> {
+  const facts = await readAcceptFacts(local.repoPath, local.task, local.target, local.env)
   const inFolder = facts.ahead > 0 && (await workInFolder(local))
   return { local, facts: { ...facts, inFolder, inTheWay: await inTheWay(local) } }
 }
 
-// Of the files outside git a refusal found in the folder's way, those still there and still
-// outside git: one moved, deleted, added to git or ignored is out of the way, as git's merge
-// overwrites ignored files.
+// Ignoring a previously reported file leaves its contents in the way.
 async function inTheWay({ task, repoPath, env }: LocalTask): Promise<string[]> {
   const refused = task.localMerge?.refused
   if (refused?.kind !== 'untrackedDiffer' || refused.files.length === 0) return []
   const args = [
     'ls-files',
     '--others',
-    '--exclude-standard',
     '-z',
     '--',
     ...refused.files.map((file) => `:(literal)${file}`)
@@ -134,16 +136,19 @@ export function readLocalMerge(d: LocalMergeDeps, sessionId: string): Promise<Lo
   return d.queue.run(session.taskId, async () => {
     const offered = await readOffered(d, session)
     if (!offered) return { kind: 'none' }
-    if (!(await mergeOnceCleared(d, session, offered))) return barOf(d, session, offered)
+    const policy = projectLocalMerge(d.store.get(), offered.local.task.projectId)
+    if (!(await mergeOnceCleared(d, session, offered))) return barOf(d, sessionId, policy, offered)
     const after = await readOffered(d, session)
-    return after ? barOf(d, session, after) : { kind: 'none' }
+    return after ? barOf(d, sessionId, policy, after) : { kind: 'none' }
   })
 }
 
 async function barOf(
   d: LocalMergeDeps,
-  session: Session,
-  offered: Offered
+  sessionId: string,
+  policy: LocalMergePolicy,
+  offered: Offered,
+  picked = false
 ): Promise<LocalMergeBar> {
   const state = d.store.get()
   const { task } = offered.local
@@ -151,8 +156,8 @@ async function barOf(
   const { repoPath, env } = offered.local
   const fixer = clashFixer(state.sessions, task.id, task.localMerge?.refused?.clash?.sessionId)
   return localMergeBar(
-    session.id,
-    projectLocalMerge(state, task.projectId),
+    sessionId,
+    policy,
     {
       tip: facts.tip,
       ahead: facts.ahead,
@@ -165,7 +170,8 @@ async function barOf(
       inTheWay: facts.inTheWay,
       orchestrator: hasOrchestrator(state, task.projectId),
       queuePlace: queuePlace(d.orchestrators.get(task.projectId), task.id),
-      clashSession: fixer.sessionId,
+      // A pick is told of its clash even when every chat of the task is archived.
+      clashSession: picked ? sessionId : fixer.sessionId,
       fixerGone: fixer.gone
     },
     task.localMerge
@@ -214,6 +220,22 @@ export function mergeIntoLocal(
       })
     await mergeTask(d, local, lockMerge(d, taskId), sessionId)
     await askToFixClash(d, local)
+  })
+}
+
+// The author's pick, the only way work still being compared is merged. A clash is told and not
+// fixed on its own, as the author may pick another agent's work instead.
+export function mergePicked(
+  d: LocalMergeDeps,
+  taskId: string,
+  sessionId: string
+): Promise<LocalMergeBar> {
+  return d.queue.run(taskId, async () => {
+    const local = await mergeableTask(d, byId(d.store.get().tasks, taskId, 'task'))
+    if (!local) throw new Error(t('localMerge.notOffered'))
+    await mergeTask(d, local, lockMerge(d, taskId), sessionId)
+    const task = byId(d.store.get().tasks, taskId, 'task')
+    return barOf(d, sessionId, 'ask', await withFacts({ ...local, task }), true)
   })
 }
 
@@ -654,8 +676,13 @@ async function offeredTask(d: LocalMergeDeps, taskId: string): Promise<LocalTask
   return local
 }
 
-// Null for a task whose work the bar does not handle, and in a project with a remote.
+// Null for a task whose work the bar does not handle or that is still being compared, and in a
+// project with a remote.
 export async function localTask(d: LocalMergeDeps, task: Task): Promise<LocalTask | null> {
+  return held(d.store.get(), task.id) ? null : mergeableTask(d, task)
+}
+
+async function mergeableTask(d: LocalMergeDeps, task: Task): Promise<LocalTask | null> {
   if (!localMergeTask(task)) return null
   const { repoPath } = byId(d.store.get().projects, task.projectId, 'project')
   const env = await d.gitEnv(task.projectId)
@@ -706,6 +733,7 @@ export function record(
 ): void {
   d.store.update((draft) => {
     change((byId(draft.tasks, taskId, 'task').localMerge ??= {}))
+    followPickedMerge(draft, taskId)
   })
 }
 

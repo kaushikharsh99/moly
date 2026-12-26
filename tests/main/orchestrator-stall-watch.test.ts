@@ -109,6 +109,7 @@ function deps(): WorkDeps {
     runTests: async () => ({ passed: true, code: 0, output: '' }),
     runFullRun: async () => ({ kind: 'passed' as const }),
     report: (message) => reported.push(message),
+    log: () => {},
     dropLimitWait: () => {},
     skillFlows: async () => [],
     checks: {
@@ -398,7 +399,7 @@ it('does nothing once disposed while its round waited for the turn', async () =>
     state: () => state,
     autoCeiling: () => 3,
     busy: () => new Set(),
-    inTurn: async (work) => {
+    inTurn: async (_job, _projectId, work) => {
       await turn
       return work()
     },

@@ -28,6 +28,7 @@ export const GROUP_OF = {
   loginShell: 'errors-and-integrations',
   mergeGuards: 'orchestrator',
   localMerge: 'orchestrator',
+  compare: 'orchestrator',
   limitPause: 'accounts-and-settings',
   startGate: 'orchestrator',
   compact: 'chat',

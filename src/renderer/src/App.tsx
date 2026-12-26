@@ -22,6 +22,7 @@ import { SkillFlowPanel } from './components/SkillFlowPanel'
 import { ChatView } from './components/ChatView'
 import { ErrorBanner } from './components/ErrorBanner'
 import { NewTaskDialog } from './components/NewTaskDialog'
+import { ComparePage } from './components/ComparePage'
 import { OrchestratorPage } from './components/OrchestratorPage'
 import { StarQuestion } from './components/StarQuestion'
 import { TaskStrip } from './components/TaskStrip'
@@ -64,6 +65,7 @@ function AppView(): React.JSX.Element {
   const state = useMoly((store) => store.state)
   const selectedSessionId = useMoly((store) => store.selectedSessionId)
   const emptySpaceId = useMoly((store) => store.emptySpaceId)
+  const comparisonId = useMoly((store) => store.comparisonId)
   const settingsView = useMoly((store) => store.settingsView)
   const settingsSpaceId = useMoly((store) => store.settingsSpaceId)
   const settingsProjectId = useMoly((store) => store.settingsProjectId)
@@ -160,6 +162,7 @@ function AppView(): React.JSX.Element {
   const orchestratorProject = task?.orchestratorHome
     ? state.projects.find(({ id }) => id === task.projectId)
     : undefined
+  const comparison = state.comparisons.find(({ id }) => id === comparisonId)
   const color = backdropColor(state, {
     emptySpaceId,
     selectedSessionId,
@@ -237,6 +240,8 @@ function AppView(): React.JSX.Element {
                   )
                 )}
               </div>
+            ) : comparison ? (
+              <ComparePage key={comparison.id} state={state} comparison={comparison} />
             ) : emptySpaceId ? (
               <div className="flex flex-1 flex-col items-center gap-3 pt-12">
                 <b className="text-[15px] font-semibold">{t('space.noLiveSessions')}</b>

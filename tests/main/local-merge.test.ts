@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -402,6 +402,23 @@ describe('a session with a commit the local folder lacks', () => {
     expect(await bar()).toEqual({ kind: 'merged' })
   })
 
+  it('keeps a refusal when the user starts ignoring the conflicting file', async () => {
+    await writeFile(join(repo, 'hello.txt'), 'mine\n')
+    const before = await head()
+    await mergeIntoLocal(d, 's', false)
+    const refused = {
+      kind: 'refused',
+      reason: 'untrackedDiffer',
+      files: ['hello.txt'],
+      waits: true
+    }
+    expect(await bar()).toEqual(refused)
+    await writeFile(join(repo, '.git', 'info', 'exclude'), 'hello.txt\n')
+    expect(await bar()).toEqual(refused)
+    expect(await head()).toBe(before)
+    expect(await readFile(join(repo, 'hello.txt'), 'utf8')).toBe('mine\n')
+  })
+
   it('tries again once a file in the way is committed in the folder instead of moved', async () => {
     await writeFile(join(repo, 'hello.txt'), 'mine\n')
     await mergeIntoLocal(d, 's', false)
@@ -542,6 +559,66 @@ describe('a clean turn end', () => {
     await commit(worktree, 'hello.txt', 'hello\n')
     // The turn end handlers run before the session's status leaves running.
     state.sessions[0].status = 'running'
+  })
+
+  it('preserves ignored local settings when a task starts tracking the same path', async () => {
+    const file = 'settings.local.json'
+    const local = '{"theme":"custom"}\n'
+    await commit(repo, '.gitignore', file + '\n')
+    await runGit(env, worktree, 'merge', '--no-edit', 'main')
+    await writeFile(join(repo, file), local)
+    await writeFile(join(worktree, '.gitignore'), '# Settings now tracked\n')
+    await runGit(env, worktree, 'add', '.gitignore')
+    await commit(worktree, file, '{"theme":"default"}\n')
+    const before = await head()
+    expect(await runGit(env, repo, 'check-ignore', file)).toBe(file)
+    await turnEnd()
+    expect(await readFile(join(repo, file), 'utf8')).toBe(local)
+    expect(await head()).toBe(before)
+    expect(await bar()).toEqual({
+      kind: 'refused',
+      reason: 'untrackedDiffer',
+      files: [file],
+      waits: true
+    })
+    await rm(join(repo, file))
+    expect(await bar()).toEqual({ kind: 'merged' })
+  })
+
+  it.each([
+    ['settings/local/theme.json', 'settings'],
+    ['settings', 'settings/local/theme.json']
+  ])('preserves ignored %s when the merge adds %s', async (local, incoming) => {
+    const nestedRoot = local === 'settings' ? worktree : repo
+    await mkdir(join(nestedRoot, 'settings', 'local'), { recursive: true })
+    await commit(worktree, incoming, 'same bytes\n')
+    await writeFile(join(repo, '.git', 'info', 'exclude'), 'settings\n')
+    await writeFile(join(repo, local), 'same bytes\n')
+    expect(await runGit(env, repo, 'check-ignore', local)).toBe(local)
+    const before = await head()
+    await turnEnd()
+    expect(await readFile(join(repo, local), 'utf8')).toBe('same bytes\n')
+    expect(await head()).toBe(before)
+    expect(await bar()).toEqual({
+      kind: 'refused',
+      reason: 'untrackedDiffer',
+      files: [local],
+      waits: true
+    })
+    await rm(join(repo, local))
+    expect(await bar()).toEqual({ kind: 'merged' })
+    expect(await readFile(join(repo, incoming), 'utf8')).toBe('same bytes\n')
+  })
+
+  it('merges alongside an ignored sibling with a shared name prefix', async () => {
+    await mkdir(join(worktree, 'settings'))
+    await commit(worktree, 'settings/theme', 'incoming\n')
+    await mkdir(join(repo, 'settings'))
+    await writeFile(join(repo, '.git', 'info', 'exclude'), 'settings/\n')
+    await writeFile(join(repo, 'settings/theme.local'), 'mine\n')
+    await turnEnd()
+    expect(await bar()).toEqual({ kind: 'merged' })
+    expect(await readFile(join(repo, 'settings/theme.local'), 'utf8')).toBe('mine\n')
   })
 
   it('asks and changes nothing on Ask me', async () => {

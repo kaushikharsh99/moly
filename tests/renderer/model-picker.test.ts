@@ -94,3 +94,59 @@ it('uses the saved model name for an unresolved default without a description', 
   )
   expect(button(container, 'Model and effort').textContent).toBe('Opus 5.5·High')
 })
+
+const fastOption: SessionConfigOption = {
+  id: 'fast',
+  type: 'select',
+  name: 'Fast mode',
+  currentValue: 'off',
+  options: [
+    { value: 'off', name: 'Off' },
+    { value: 'on', name: 'On' }
+  ]
+}
+async function fastRow(
+  agent: 'claude' | 'codex',
+  config: SessionConfigOption[]
+): Promise<HTMLButtonElement | null> {
+  const { container } = picker(agent, config)
+  await click(button(container, 'Model and effort'))
+  return container.querySelector<HTMLButtonElement>('[role=switch]')
+}
+it.each([
+  ['opus', 'Opus 5.5'],
+  ['default', 'Default (recommended)']
+])('says Fast mode is not available for the %s model', async (currentValue, name) => {
+  const toggle = await fastRow('claude', [
+    {
+      id: 'model',
+      type: 'select',
+      category: 'model',
+      name: 'Model',
+      currentValue,
+      options: [
+        { value: 'default', name: 'Default (recommended)', description: '' },
+        { value: 'opus', name: 'Opus 5.5' }
+      ]
+    }
+  ])
+  expect(toggle?.disabled).toBe(true)
+  expect(toggle?.getAttribute('aria-checked')).toBe('false')
+  const reason = document.getElementById(toggle?.getAttribute('aria-describedby') ?? '')
+  expect(reason?.textContent).toBe(`Not available for ${name}`)
+})
+it('switches Fast mode when the model offers it', async () => {
+  const setOption = vi.fn(async () => {})
+  mockMoly({ setOption })
+  const toggle = await fastRow('claude', [...options, fastOption])
+  expect(toggle?.disabled).toBe(false)
+  expect(toggle?.hasAttribute('aria-describedby')).toBe(false)
+  if (toggle) await click(toggle)
+  expect(setOption).toHaveBeenCalledWith('s', 'fast', 'on')
+})
+it('has no Fast mode row for another agent that offers none', async () => {
+  expect(await fastRow('codex', options)).toBeNull()
+})
+it('has no Fast mode row before the options arrive', async () => {
+  expect(await fastRow('claude', [])).toBeNull()
+})

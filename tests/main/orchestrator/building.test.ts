@@ -7,11 +7,12 @@ import { builderPrompt } from '../../../src/main/orchestrator/flow'
 import type { TurnEnd } from '../../../src/shared/types'
 import { t } from '../../../src/renderer/src/strings/t'
 import { runGit } from '../../fixtures/git'
-import { sessionOf } from '../../fixtures/session'
+import { sessionOf, taskOf } from '../../fixtures/session'
 import {
   builder,
   commitPackage,
   created,
+  deps,
   env,
   GIT_STEP,
   goal,
@@ -33,7 +34,8 @@ import {
   turn,
   withWorkHarness,
   work,
-  worktree
+  worktree,
+  lockedRepo
 } from './work-harness'
 
 withWorkHarness()
@@ -182,6 +184,11 @@ it('puts the task aside as stuck when its builder cannot start', async () => {
 })
 
 describe('openSession', () => {
+  function handOver(): void {
+    state.sessions[0].supersededBy = 'successor'
+    state.sessions.push(sessionOf('successor', { taskId: 'moly-task' }))
+  }
+
   it('opens the existing conversation of a board from a newer build and writes nothing', async () => {
     await work.openSession('p')
     await orchestrators.flush()
@@ -230,13 +237,65 @@ describe('openSession', () => {
 
   it('carries on in the session a handover left, not in another session of the home worktree', async () => {
     await work.openSession('p')
-    state.sessions[0].supersededBy = 'successor'
-    state.sessions.push(
-      sessionOf('successor', { taskId: 'moly-task' }),
-      sessionOf('helper', { taskId: 'moly-task' })
-    )
+    handOver()
+    state.sessions.push(sessionOf('helper', { taskId: 'moly-task' }))
     expect(await work.openSession('p')).toEqual({ sessionId: 'successor', created: false })
     expect(orchestrators.get('p').sessionId).toBe('successor')
+  })
+
+  it('opens live and handed-over conversations of any project while a job holds the queue', async () => {
+    state.projects.push({ ...state.projects[0], id: 'q', slug: 'q' })
+    orchestrators.reconcile(['q'])
+    state.tasks.push(
+      taskOf('home-q', { projectId: 'q', orchestratorHome: true, worktreePath: repo })
+    )
+    await work.openSession('p')
+    await work.openSession('q')
+    const held = Promise.withResolvers<void>()
+    const { sessions } = deps()
+    setWork(
+      newWork({
+        sessions: {
+          ...sessions,
+          createSession: async (...args) => {
+            await held.promise
+            return sessions.createSession(...args)
+          }
+        }
+      })
+    )
+    const planning = work.addGoal('p', { text: 'Add hello' })
+    try {
+      expect(await work.openSession('p')).toEqual({ sessionId: 'session', created: false })
+      expect(await work.openSession('q')).toEqual({
+        sessionId: 'session-in-home-q',
+        created: false
+      })
+      handOver()
+      expect(await work.openSession('p')).toEqual({ sessionId: 'successor', created: false })
+      expect(orchestrators.get('p').sessionId).toBe('successor')
+    } finally {
+      held.resolve()
+      await planning
+    }
+  })
+
+  it('creates one conversation for two opens at once', async () => {
+    expect(await Promise.all([work.openSession('p'), work.openSession('p')])).toEqual([
+      { sessionId: 'session', created: true },
+      { sessionId: 'session', created: false }
+    ])
+    expect(created).toHaveLength(1)
+  })
+
+  it('opens a live conversation that it cannot record, and says why', async () => {
+    await work.openSession('p')
+    handOver()
+    vi.spyOn(orchestrators, 'dispatch').mockImplementationOnce(() => {
+      throw new Error('Cannot record')
+    })
+    expect(await work.openSession('p')).toEqual({ sessionId: 'successor', created: false })
+    expect(reported).toEqual(['Cannot record'])
   })
 })
 
@@ -248,13 +307,6 @@ describe("a task's dependencies", () => {
     await writeFile(join(worktree(), 'greet.ts'), 'export const greet = 1\n')
     await runGit(env, worktree(), 'add', 'greet.ts')
     await runGit(env, worktree(), 'commit', '-m', 'Add greet')
-  }
-
-  async function lockedRepo(): Promise<void> {
-    await commitPackage(repo, { scripts: { test: 'vitest' } })
-    await writeFile(join(repo, 'package-lock.json'), '{}')
-    await runGit(env, repo, 'add', 'package-lock.json')
-    await runGit(env, repo, 'commit', '-m', 'Add lockfile')
   }
 
   it('installs them in the new worktree before the builder gets its prompt', async () => {

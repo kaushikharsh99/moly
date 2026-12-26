@@ -190,6 +190,24 @@ describe('changes', () => {
     ])
   })
 
+  it('reads names git ends with a tab or puts in quotes', () => {
+    const names = [
+      'diff --git a/My App/.env b/My App/.env',
+      '--- /dev/null',
+      '+++ b/My App/.env\t',
+      'diff --git "a/a \\"b\\"/.env" "b/a \\"b\\"/.env"',
+      '--- "a/a \\"b\\"/.env"\t',
+      '+++ /dev/null',
+      'diff --git "a/a \\"b\\"/server.key" "b/a \\"b\\"/server.key"',
+      'Binary files /dev/null and "b/a \\"b\\"/server.key" differ'
+    ].join('\n')
+    expect(parseDiff(names).map(({ path }) => path)).toEqual([
+      'My App/.env',
+      'a "b"/.env',
+      'a "b"/server.key'
+    ])
+  })
+
   it('matches changed paths, SQL that deletes in any file and commands only in scripts', () => {
     expect(changeStops(parseDiff(diff), ASK_BEFORE)).toEqual([
       { reason: 'deleting-data', what: 'scripts/tidy.sh' },

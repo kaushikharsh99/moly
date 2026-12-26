@@ -1,5 +1,4 @@
 import { execFile } from 'node:child_process'
-import { devNull } from 'node:os'
 import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { homeEnv } from '../../src/main/env/home-env'
@@ -15,7 +14,8 @@ export function fixtureGitEnv(home: string): NodeJS.ProcessEnv {
     ...keptSystemEnv(process.env, hostPlatform),
     ...homeEnv(home, hostPlatform),
     GIT_CONFIG_NOSYSTEM: '1',
-    GIT_CONFIG_GLOBAL: devNull,
+    // Git for Windows opens this name, but not Node's devNull there.
+    GIT_CONFIG_GLOBAL: '/dev/null',
     GIT_TERMINAL_PROMPT: '0',
     GIT_AUTHOR_NAME: 'Fixture',
     GIT_AUTHOR_EMAIL: 'fixture@users.noreply.github.com',

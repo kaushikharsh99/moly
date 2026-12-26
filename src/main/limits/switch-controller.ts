@@ -157,7 +157,7 @@ export class SwitchController {
   }
 
   private usable(s: Session, input: SwitchInput): string[] {
-    return input.candidates.filter((id) => !this.heldBack(s, input, id))
+    return input.candidates.filter((id) => !input.overLimit(id) && !this.heldBack(s, input, id))
   }
 
   private input(s: Session, trigger: SwitchInput['trigger']): SwitchInput {

@@ -6,7 +6,7 @@ import { defaultState } from '../src/main/store'
 import { newOrchestrator, type OrchestratorState } from '../src/shared/orchestrator/state'
 import { t } from '../src/renderer/src/strings/t'
 import { fixtureGitEnv, runGit } from '../tests/fixtures/git'
-import { close, launch, logTypes, openOrchestrator, seedOrchestrator } from './launch'
+import { close, launch, logTypes, openOrchestrator, seedOrchestrator, TURN } from './launch'
 import { tool } from './skill-flow-fixture'
 
 const commit = (file: string): string =>
@@ -82,7 +82,7 @@ test("two tasks of one project never run the project's whole test command at onc
     await giveGoal(page, FIRST)
     await giveGoal(page, SECOND)
     await expect
-      .poll(() => readFile(join(dir, 'tests.runs'), 'utf8').catch(() => ''), { timeout: 60_000 })
+      .poll(() => readFile(join(dir, 'tests.runs'), 'utf8').catch(() => ''), TURN)
       .not.toBe('')
     await expect
       .poll(
@@ -93,14 +93,14 @@ test("two tasks of one project never run the project's whole test command at onc
               (event) => event.type === 'task-checking' && event.phase === 'tests'
             ).length
           }),
-        { timeout: 60_000 }
+        TURN
       )
       .toBe(2)
     await writeFile(join(dir, 'tests.gate'), '')
     for (const title of [FIRST, SECOND])
       await expect(
         taskRow(page, title).getByRole('button', { name: t('orchestrator.accept'), exact: true })
-      ).toBeVisible({ timeout: 60_000 })
+      ).toBeVisible(TURN)
     expect(await logTypes(page)).not.toContain('task-round-failed')
     expect((await readFile(join(dir, 'tests.runs'), 'utf8')).trim().split('\n')).toHaveLength(2)
   } finally {
@@ -109,7 +109,6 @@ test("two tasks of one project never run the project's whole test command at onc
 })
 
 test('a fix of a red run goes back to its builder until the failed test passes, then merges', async () => {
-  test.setTimeout(90_000)
   const failing = 'notes.test.ts > notes > saves a note'
   const fixTitle = 'Repair the notes test'
   const fixGoal = t('orchestrator.fullRun.fixGoal', { failed: '', tasks: '' }).split('\n')[0]
@@ -181,9 +180,7 @@ test('a fix of a red run goes back to its builder until the failed test passes, 
     // One merge into main, holding the fix: the attempt that left the test failing never merged
     // alone.
     await expect
-      .poll(() => runGit(env, repo, 'log', '--first-parent', '--format=%s', 'main'), {
-        timeout: 60_000
-      })
+      .poll(() => runGit(env, repo, 'log', '--first-parent', '--format=%s', 'main'), TURN)
       .toMatch(/^Merge branch '.+'\nTests\nInitial fixture$/)
     expect(
       await runGit(env, repo, 'ls-tree', '--name-only', 'main', 'attempt.txt', 'fixed.txt')

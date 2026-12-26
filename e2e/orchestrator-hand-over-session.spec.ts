@@ -75,7 +75,6 @@ async function capture(dialog: Locator, name: string): Promise<void> {
 }
 
 test('only this session goes to the orchestrator and leaves the task whole; the whole branch goes with exactly what the dialog listed', async () => {
-  test.setTimeout(120_000)
   const launched = await launch(seedProject)
   const { page, repo, dir } = launched
   const env = fixtureGitEnv(dir)

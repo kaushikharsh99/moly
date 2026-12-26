@@ -7,3 +7,8 @@ export function withTilde(path: string, home: string, platform: Platform): strin
   if (fold(path) === fold(home)) return '~'
   return fold(path).startsWith(fold(home) + separator) ? `~${path.slice(home.length)}` : path
 }
+
+/** The part of a typed path after `~/`, on windows also after `~\`; null when it does not start with one. */
+export function belowTilde(path: string, platform: Platform): string | null {
+  return (platform === 'windows' ? /^~[\\/]/ : /^~\//).test(path) ? path.slice(2) : null
+}

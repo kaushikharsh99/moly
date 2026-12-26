@@ -76,7 +76,6 @@ test('closing the window keeps the app running; quit exits', async () => {
 })
 
 test('quit lists working sessions, Cancel keeps work running, and Quit now remembers it', async () => {
-  test.setTimeout(90_000)
   const launched = await launch()
   const { app, page, dir } = launched
   try {
@@ -1388,7 +1387,6 @@ test('switching a working session asks, stops the turn and continues on the othe
 })
 
 test('freezing an account moves its working session in one question and keeps new sessions off it', async () => {
-  test.setTimeout(90_000)
   const { launched, accountB } = await launchTwoClaudeAccounts('fake-usage', '0.1 4070908800')
   try {
     const { page } = launched

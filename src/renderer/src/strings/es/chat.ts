@@ -503,7 +503,8 @@ export const chat: Pick<Translation<'es'>, KeysOf<'chat'>> = {
     search: 'Buscar modelos',
     noMatch: 'Ningún modelo coincide',
     effort: 'Esfuerzo',
-    fast: 'Modo rápido'
+    fast: 'Modo rápido',
+    fastUnavailable: 'No disponible para {model}'
   },
   quickReplies: {
     secretRestart: 'El agente hizo una pregunta secreta que debe volver a hacerse.',

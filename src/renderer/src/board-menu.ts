@@ -1,3 +1,4 @@
+import { comparedTasks, type BoardComparison } from './board-comparisons'
 import type { BoardCard, BoardLane, BoardModel } from './board-model'
 import { ledRunning, type LedGroup, type LedNeed } from './board-orchestrators'
 import type { NeedsYou } from './needs-you'
@@ -27,6 +28,9 @@ export interface IdleWorktree {
 export interface BoardContent {
   needsYou: NeedsYou[]
   led: { needs: LedNeed[]; groups: LedGroup[] }
+  // Those still running, and those that wait for the author to decide or see the decision through.
+  comparing: BoardComparison[]
+  compared: BoardComparison[]
   running: RunningGroup[]
   runningCount: number
   idle: IdleWorktree[]
@@ -99,7 +103,10 @@ export function boardContent(model: BoardModel, spaceId: string | null): BoardCo
   const inScope = (item: { space: { id: string } }): boolean =>
     spaceId === null || item.space.id === spaceId
   const waiting = new Set(model.needsYou.map((row) => row.sessionId))
-  const lanes = model.lanes.filter(inScope)
+  const comparisons = model.comparisons.filter(inScope)
+  const comparing = comparisons.filter(({ phase }) => phase === 'running')
+  const inComparison = comparedTasks(comparisons)
+  const lanes = model.lanes.filter((lane) => inScope(lane) && !inComparison.has(lane.taskId))
   const running = lanes
     .map((lane) => ({
       lane,
@@ -123,20 +130,25 @@ export function boardContent(model: BoardModel, spaceId: string | null): BoardCo
   return {
     needsYou: model.needsYou.filter(inScope),
     led: { needs: model.led.needs.filter(inScope), groups },
+    comparing,
+    compared: comparisons.filter(({ phase }) => phase !== 'running'),
     running,
     runningCount:
-      running.flatMap(({ cards }) => cards).filter(isRunning).length + ledRunning(groups),
+      running.flatMap(({ cards }) => cards).filter(isRunning).length +
+      comparing.flatMap(({ members }) => members).filter(({ word }) => word === 'running').length +
+      ledRunning(groups),
     idle
   }
 }
 
 export function menuCounts(model: BoardModel, spaceId: string | null): MenuCounts {
   const waitingBySpace: Record<string, number> = {}
-  for (const row of [...model.needsYou, ...model.led.needs])
-    waitingBySpace[row.space.id] = (waitingBySpace[row.space.id] ?? 0) + 1
+  const { compared, runningCount } = boardContent(model, null)
+  const waiting = [...model.needsYou, ...model.led.needs, ...compared]
+  for (const row of waiting) waitingBySpace[row.space.id] = (waitingBySpace[row.space.id] ?? 0) + 1
   return {
-    waiting: model.needsYou.length + model.led.needs.length,
-    running: boardContent(model, null).runningCount,
+    waiting: waiting.length,
+    running: runningCount,
     waitingBySpace,
     idle: boardContent(model, spaceId).idle.length
   }

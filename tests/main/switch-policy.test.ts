@@ -52,6 +52,7 @@ function input(overrides: Partial<SwitchInput> = {}): SwitchInput {
     ...limits({ A: 2, B: 50 }),
     weeklyResetAt: () => null,
     needsSignIn: () => false,
+    overLimit: () => false,
     failedAt: () => null,
     now: reset,
     settings,

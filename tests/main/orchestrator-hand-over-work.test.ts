@@ -63,6 +63,7 @@ beforeEach(async () => {
     runTests: async () => ({ passed: true, code: 0, output: '' }),
     runFullRun: async () => ({ kind: 'passed' as const }),
     report: () => {},
+    log: () => {},
     dropLimitWait: () => {},
     skillFlows: async () => [],
     checks: {

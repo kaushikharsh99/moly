@@ -5,7 +5,6 @@ import { expectClearAtWidths, expectHiddenByQuestion, THERE_AND_BACK } from './c
 import { openFixture, sendEvent, sides } from './frontend-fixture'
 
 test('the update card takes the corner when it fits and leaves the chat free', async () => {
-  test.setTimeout(60_000)
   const fixture = await openFixture()
   const { app, page } = fixture.launched
   try {

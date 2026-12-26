@@ -60,6 +60,7 @@ import {
   taskPreamble
 } from './finish/merge-policy'
 import { byId } from '../shared/by-id'
+import { held } from '../shared/comparison'
 import { unlessCode } from './errno'
 import { claudePrecomputeAllowed } from './claude/precompute-compaction'
 import {
@@ -1000,6 +1001,7 @@ export function buildSessionLaunch(
       // orchestrator, not the project's local merge choice, decides when that work lands.
       hasRemote: inputs.hasRemote && !builder,
       bringsIntoLocalFolder: !builder && effectiveLocalMerge(state, task.id) !== 'manual',
+      compared: held(state, task.id),
       defaultBranch: inputs.defaultBranch,
       branch: task.branch,
       ticket: task.ticket,

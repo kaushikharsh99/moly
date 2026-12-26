@@ -3,7 +3,9 @@ import { mkdir, open, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { crc32, inflateRawSync } from 'node:zlib'
 import { MAX_ADOPT_BYTES } from '../../../shared/numbers'
+import { isExactPath } from '../../../shared/path-rules'
 import { t } from '../../../renderer/src/strings/t'
+import { platform } from '../../platform'
 
 const EOCD_SIGNATURE = 0x06054b50
 const CENTRAL_SIGNATURE = 0x02014b50
@@ -12,6 +14,7 @@ const EOCD_SIZE = 22
 const EOCD_SEARCH_SPAN = 65557
 const LOCAL_HEADER_SIZE = 30
 const CENTRAL_HEADER_SIZE = 46
+const MADE_ON_WINDOWS = 0
 const EOCD = {
   diskNumbers: 4,
   entriesOnDisk: 8,
@@ -21,6 +24,7 @@ const EOCD = {
   commentLength: 20
 } as const
 const CENTRAL = {
+  madeOn: 5,
   flags: 8,
   method: 10,
   crc: 16,
@@ -108,16 +112,22 @@ export async function extractSkillZip(file: string, destination: string): Promis
       data.readUInt16LE(cursor + CENTRAL.diskStart) !== 0
     )
       return invalid()
-    const name = data
+    const written = data
       .subarray(cursor + CENTRAL_HEADER_SIZE, cursor + CENTRAL_HEADER_SIZE + nameLength)
       .toString('utf8')
+    // Windows PowerShell separates folders with '\', which the ZIP format does not allow.
+    const name =
+      data.readUInt8(cursor + CENTRAL.madeOn) === MADE_ON_WINDOWS
+        ? written.replaceAll('\\', '/')
+        : written
     const components = name.replace(/\/$/, '').split('/')
     if (
       !name ||
       name.includes('\\') ||
       /^[a-z]:/i.test(name) ||
       Array.from(name).some((char) => char.charCodeAt(0) <= 0x1f) ||
-      components.some((part) => !part || part === '..' || part === '.')
+      components.some((part) => !part || part === '..' || part === '.') ||
+      !isExactPath(`/${name}`, platform)
     )
       throw new Error(t('skills.zipUnsafe', { path: name }))
     const kind = mode & 0o170000

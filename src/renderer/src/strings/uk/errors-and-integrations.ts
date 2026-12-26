@@ -341,6 +341,7 @@ export const errorsAndIntegrations: Pick<Translation<'uk'>, KeysOf<'errors-and-i
       },
       reason: {
         openSession: 'відкрита сесія',
+        comparing: 'ще порівнюється',
         recent: 'молодше {days} днів',
         noPrPolicy: 'немає правила для pull request',
         noGithub: 'GitHub недоступний',
@@ -715,6 +716,8 @@ export const errorsAndIntegrations: Pick<Translation<'uk'>, KeysOf<'errors-and-i
       refused: '{task}: {reason}',
       sessionsFailed:
         'Не вдалося видалити сесії {task}, тож його worktree і гілка залишаються: {message}',
+      checkFailed:
+        'Не вдалося перевірити, чи є в {task} незбережена робота, тому нічого не видалено: {reason}',
       notWorktree:
         '{path} не є worktree репозиторію {repo}, тож Moly його не видалила. Перемістіть або видаліть папку самі, а потім видаліть {task} ще раз.',
       worktreeFailed:
@@ -1045,6 +1048,7 @@ export const errorsAndIntegrations: Pick<Translation<'uk'>, KeysOf<'errors-and-i
       project: 'Невідомий проєкт {id}',
       space: 'Невідомий простір {id}',
       task: 'Невідомий worktree {id}',
+      comparison: 'Невідоме порівняння {id}',
       session: 'Невідома сесія {id}',
       prompt: 'Невідомий промпт {id}',
       account: 'Невідомий акаунт {id}',
@@ -1134,8 +1138,13 @@ export const errorsAndIntegrations: Pick<Translation<'uk'>, KeysOf<'errors-and-i
     freezeElsewhere: 'Цей акаунт заморожено в іншому просторі. Спершу розморозьте його.',
     freezeInvalid: 'Виберіть простір і період, які ще не минули.',
     dataNewer: 'Ця Moly старіша за ваші дані. Закрийте її й відкрийте встановлену.',
+    stateRestored:
+      'Moly не змогла прочитати збережений стан, тож повернулася до резервної копії від {time}. Пізніших змін у ній немає.',
     stateRecovered:
-      'Збережений стан не вдалося прочитати, тож його переміщено в {path}. Moly почала з чистого аркуша.',
+      'Moly не змогла прочитати ні збережений стан, ні його резервні копії, тож почала з чистого аркуша.',
+    stateDamagedFile: 'Нечитабельний файл розташований тут: {path}.',
+    stateFilesKept:
+      'Файли, які Moly більше не може пов’язати із сесією чи простором, збережено, а автоматичне очищення вимкнено.',
     startupFailed: 'Moly не змогла запуститися',
     quitStateNotSaved: 'Moly не змогла зберегти стан своїх сесій під час завершення роботи',
     windowPlaceNotSaved: 'Moly не змогла зберегти розмір і місце свого вікна: {detail}'
