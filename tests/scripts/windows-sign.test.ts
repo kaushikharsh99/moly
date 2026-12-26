@@ -1,14 +1,6 @@
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync
-} from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { delimiter, join } from 'node:path'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import {
   CODE_SIGN_TOOL_VAR,
@@ -21,6 +13,8 @@ import {
   signWithEsigner,
   socketSigningConfig
 } from '../../scripts/windows-sign.mjs'
+import { fakeBin } from '../fixtures/fake-launchers'
+import { onMac, pathOf, systemPath } from '../fixtures/platform'
 
 const env = {
   [CODE_SIGN_TOOL_VAR]: '/tools/CodeSignTool',
@@ -111,35 +105,29 @@ describe('signed', () => {
   })
 })
 
-// The stand-in for Java is a shell script, and root can write to every folder.
-describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('signWithEsigner', () => {
-  it('runs CodeSignTool where it can write its log, and leaves no log behind', async () => {
+describe('signWithEsigner', () => {
+  // Node starts no .cmd launcher, which is what fakeBin writes on Windows.
+  it.runIf(onMac)('runs CodeSignTool in a private folder that takes its log away', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'moly-sign-test-'))
-    const startedIn = process.cwd()
     try {
       mkdirSync(join(dir, 'tool', 'jar'), { recursive: true })
       writeFileSync(join(dir, 'tool', 'jar', 'code_sign_tool-1.3.2.jar'), '')
-      // Like CodeSignTool, which logs to ./logs and exits with 0 when it cannot.
+      const java = join(dir, 'java.mjs')
+      const ranIn = join(dir, 'ran-in')
       writeFileSync(
-        join(dir, 'java'),
-        '#!/bin/sh\nmkdir ./logs || echo java.io.IOException\npwd > "$RAN_IN"\n',
-        { mode: 0o755 }
+        java,
+        `import { writeFileSync } from 'node:fs'\nwriteFileSync(${JSON.stringify(ranIn)}, process.cwd())\n`
       )
-      vi.stubEnv('PATH', `${dir}${delimiter}${process.env['PATH']}`)
-      vi.stubEnv('RAN_IN', join(dir, 'ran-in'))
+      vi.stubEnv('PATH', pathOf(await fakeBin(join(dir, 'bin'), { java }), systemPath()))
       vi.spyOn(console, 'log').mockImplementation(() => {})
-      mkdirSync(join(dir, 'read-only'), { mode: 0o500 })
-      process.chdir(join(dir, 'read-only'))
       await signWithEsigner(
         join(dir, 'Moly.exe'),
         esignerSetup({ ...env, [CODE_SIGN_TOOL_VAR]: join(dir, 'tool') })
       )
-      expect(existsSync(readFileSync(join(dir, 'ran-in'), 'utf8').trim())).toBe(false)
+      expect(existsSync(readFileSync(ranIn, 'utf8'))).toBe(false)
     } finally {
-      process.chdir(startedIn)
       vi.unstubAllEnvs()
       vi.restoreAllMocks()
-      chmodSync(join(dir, 'read-only'), 0o700)
       rmSync(dir, { recursive: true, force: true })
     }
   })
